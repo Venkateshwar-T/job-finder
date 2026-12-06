@@ -1,0 +1,346 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RawJobListing } from "../types";
+import {
+  ExtractedJobSchema,
+  extractJobWithGemini,
+  getGeminiModelName,
+  type GeminiGenerateFn,
+} from "../extractor";
+
+function makeListing(overrides: Partial<RawJobListing> = {}): RawJobListing {
+  return {
+    title: "Video Editor",
+    companyName: "Studio Frame",
+    companyWebsite: "https://studioframe.example.com",
+    applyUrl: "https://studioframe.example.com/jobs/1",
+    locationRaw: "Remote (US)",
+    workModeHint: "remote",
+    employmentTypeHint: "full_time",
+    descriptionText:
+      "We are looking for a creative Video Editor to edit short-form and long-form brand films using Runway Gen-3, runway, heygen, and comfy ui.",
+    ...overrides,
+  };
+}
+
+function makeValidPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    isRelevantCreativeRole: true,
+    roleCategory: "video_editor",
+    employmentType: "full_time",
+    workMode: "remote",
+    locationRaw: "Remote (US)",
+    regionTags: ["US", "Global Remote"],
+    experienceLevel: "mid",
+    salaryMin: 75000,
+    salaryMax: 95000,
+    salaryCurrency: "usd",
+    salaryPeriod: "year",
+    companyName: "Studio Frame",
+    companyWebsite: "https://studioframe.example.com",
+    aiTools: ["runway", "Runway Gen-3", "heygen", "comfy ui"],
+    aiMentionSource: "description_only",
+    requirements: [
+      "3+ years of commercial video editing",
+      "Hands-on workflow with Runway and HeyGen",
+    ],
+    summary:
+      "Remote full-time Video Editor producing brand films with Runway, HeyGen, and ComfyUI.",
+    relevanceScore: 92,
+    ...overrides,
+  };
+}
+
+describe("getGeminiModelName", () => {
+  const originalGeminiModel = process.env.GEMINI_MODEL;
+
+  afterEach(() => {
+    if (originalGeminiModel === undefined) {
+      delete process.env.GEMINI_MODEL;
+    } else {
+      process.env.GEMINI_MODEL = originalGeminiModel;
+    }
+  });
+
+  it("defaults to gemini-flash-3.5-lite when GEMINI_MODEL is unset", () => {
+    delete process.env.GEMINI_MODEL;
+    expect(getGeminiModelName()).toBe("gemini-flash-3.5-lite");
+  });
+
+  it("respects GEMINI_MODEL environment override", () => {
+    process.env.GEMINI_MODEL = "gemini-2.5-flash";
+    expect(getGeminiModelName()).toBe("gemini-2.5-flash");
+  });
+});
+
+describe("extractJobWithGemini", () => {
+  it("parses valid structured JSON, detects description_only AI mention, and normalizes AI tools", async () => {
+    const mockClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(makeValidPayload()),
+    }));
+
+    const result = await extractJobWithGemini(makeListing(), {
+      client: mockClient,
+      retryDelayMs: 0,
+    });
+
+    expect(mockClient).toHaveBeenCalledTimes(1);
+    const callArgs = mockClient.mock.calls[0][0];
+    expect(callArgs.model).toBe(getGeminiModelName());
+    expect(callArgs.config.responseMimeType).toBe("application/json");
+    expect(callArgs.config.responseSchema).toBeDefined();
+
+    expect(result.isRelevantCreativeRole).toBe(true);
+    expect(result.roleCategory).toBe("video_editor");
+    expect(result.aiMentionSource).toBe("description_only");
+    expect(result.aiTools).toEqual(["Runway", "HeyGen", "ComfyUI"]);
+    expect(result.salaryCurrency).toBe("USD");
+    expect(result.relevanceScore).toBe(92);
+    expect(ExtractedJobSchema.safeParse(result).success).toBe(true);
+  });
+
+  it("accepts isRelevantCreativeRole: false for non-creative sales roles mentioning video editors", async () => {
+    const listing = makeListing({
+      title: "AI Sales Representative selling to video editors",
+      descriptionText:
+        "Outbound B2B account executive selling AI SaaS seats to video editors and creative agencies.",
+    });
+
+    const mockClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(
+        makeValidPayload({
+          isRelevantCreativeRole: false,
+          roleCategory: "other_creative",
+          aiTools: ["ElevenLabs"],
+          aiMentionSource: "title",
+          relevanceScore: 10,
+          summary:
+            "B2B sales role targeting video editors rather than a creative production role.",
+        }),
+      ),
+    }));
+
+    const result = await extractJobWithGemini(listing, {
+      client: mockClient,
+      retryDelayMs: 0,
+    });
+
+    expect(result.isRelevantCreativeRole).toBe(false);
+    expect(result.relevanceScore).toBe(10);
+  });
+
+  it("retries on transient 429 and 503 errors and succeeds on attempt 2", async () => {
+    let attempt = 0;
+    const rateLimitError = Object.assign(new Error("HTTP 429 Too Many Requests"), {
+      status: 429,
+    });
+
+    const mockClient = vi.fn<GeminiGenerateFn>(async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        throw rateLimitError;
+      }
+      return { text: JSON.stringify(makeValidPayload()) };
+    });
+
+    const result = await extractJobWithGemini(makeListing(), {
+      client: mockClient,
+      maxRetries: 2,
+      retryDelayMs: 0,
+    });
+
+    expect(mockClient).toHaveBeenCalledTimes(2);
+    expect(result.isRelevantCreativeRole).toBe(true);
+
+    let attempt503 = 0;
+    const unavailableError = Object.assign(new Error("Service Unavailable"), {
+      status: 503,
+    });
+    const mock503Client = vi.fn<GeminiGenerateFn>(async () => {
+      attempt503 += 1;
+      if (attempt503 === 1) {
+        throw unavailableError;
+      }
+      return { text: JSON.stringify(makeValidPayload()) };
+    });
+
+    const result503 = await extractJobWithGemini(makeListing(), {
+      client: mock503Client,
+      maxRetries: 2,
+      retryDelayMs: 0,
+    });
+
+    expect(mock503Client).toHaveBeenCalledTimes(2);
+    expect(result503.companyName).toBe("Studio Frame");
+  });
+
+  it("throws a descriptive error after exhausting max retries on transient failures", async () => {
+    const unavailableError = Object.assign(new Error("HTTP 503 Service Unavailable"), {
+      status: 503,
+    });
+    const mockClient = vi.fn<GeminiGenerateFn>(async () => {
+      throw unavailableError;
+    });
+
+    await expect(
+      extractJobWithGemini(makeListing(), {
+        client: mockClient,
+        maxRetries: 2,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/after 3 attempts.*503/i);
+
+    expect(mockClient).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not retry non-transient 400/401/403 errors", async () => {
+    for (const status of [400, 401, 403]) {
+      const nonRetryableError = Object.assign(
+        new Error(`HTTP ${status} client error`),
+        { status },
+      );
+      const mockClient = vi.fn<GeminiGenerateFn>(async () => {
+        throw nonRetryableError;
+      });
+
+      await expect(
+        extractJobWithGemini(makeListing(), {
+          client: mockClient,
+          maxRetries: 2,
+          retryDelayMs: 0,
+        }),
+      ).rejects.toThrow(new RegExp(`HTTP ${status} client error`, "i"));
+
+      expect(mockClient).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("applies exponential backoff (500ms, 1500ms) by default across retries", async () => {
+    vi.useFakeTimers();
+    try {
+      const delays: number[] = [];
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+      const transientError = Object.assign(new Error("HTTP 429"), {
+        status: 429,
+      });
+
+      let calls = 0;
+      const mockClient = vi.fn<GeminiGenerateFn>(async () => {
+        calls += 1;
+        if (calls < 3) {
+          throw transientError;
+        }
+        return { text: JSON.stringify(makeValidPayload()) };
+      });
+
+      const promise = extractJobWithGemini(makeListing(), {
+        client: mockClient,
+        maxRetries: 2,
+      });
+
+      await vi.advanceTimersByTimeAsync(500);
+      await vi.advanceTimersByTimeAsync(1500);
+      const result = await promise;
+
+      for (const call of setTimeoutSpy.mock.calls) {
+        if (typeof call[1] === "number") {
+          delays.push(call[1]);
+        }
+      }
+
+      expect(mockClient).toHaveBeenCalledTimes(3);
+      expect(delays).toEqual([500, 1500]);
+      expect(result.relevanceScore).toBe(92);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("throws a descriptive error on empty, malformed non-JSON, or invalid schema output without retrying", async () => {
+    const emptyClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: "   ",
+    }));
+    await expect(
+      extractJobWithGemini(makeListing(), {
+        client: emptyClient,
+        maxRetries: 2,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/empty response/i);
+    expect(emptyClient).toHaveBeenCalledTimes(1);
+
+    const malformedClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: "Here is the JSON: { invalid",
+    }));
+
+    await expect(
+      extractJobWithGemini(makeListing(), {
+        client: malformedClient,
+        maxRetries: 2,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/malformed JSON/i);
+    expect(malformedClient).toHaveBeenCalledTimes(1);
+
+    const invalidSchemaClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify({
+        ...makeValidPayload(),
+        roleCategory: "not_a_valid_category",
+      }),
+    }));
+
+    await expect(
+      extractJobWithGemini(makeListing(), {
+        client: invalidSchemaClient,
+        maxRetries: 2,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/schema validation/i);
+    expect(invalidSchemaClient).toHaveBeenCalledTimes(1);
+  });
+
+  it("truncates descriptions over 8,000 characters cleanly before calling Gemini", async () => {
+    const head = "A".repeat(7_990);
+    const tailMarker = "SECRET_TAIL_MARKER_BEYOND_8000";
+    const longDescription = `${head}1234567890${tailMarker}`;
+    expect(longDescription.length).toBeGreaterThan(8_000);
+
+    const mockClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(makeValidPayload()),
+    }));
+
+    await extractJobWithGemini(
+      makeListing({ descriptionText: longDescription }),
+      {
+        client: mockClient,
+        retryDelayMs: 0,
+      },
+    );
+
+    const sentContents = mockClient.mock.calls[0][0].contents;
+    expect(sentContents).not.toContain(tailMarker);
+    const aRuns = sentContents.match(/A+/g) ?? [];
+    expect(aRuns.some((run) => run.length === 7_990)).toBe(true);
+    expect(sentContents).toContain("1234567890");
+  });
+
+  it("clamps relevanceScore to 0-100", async () => {
+    const highClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(makeValidPayload({ relevanceScore: 145 })),
+    }));
+    const highResult = await extractJobWithGemini(makeListing(), {
+      client: highClient,
+      retryDelayMs: 0,
+    });
+    expect(highResult.relevanceScore).toBe(100);
+
+    const lowClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(makeValidPayload({ relevanceScore: -15 })),
+    }));
+    const lowResult = await extractJobWithGemini(makeListing(), {
+      client: lowClient,
+      retryDelayMs: 0,
+    });
+    expect(lowResult.relevanceScore).toBe(0);
+  });
+});

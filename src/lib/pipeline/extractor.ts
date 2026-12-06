@@ -1,0 +1,619 @@
+import {
+  GoogleGenAI,
+  Type,
+  type GenerateContentConfig,
+  type Schema,
+} from "@google/genai";
+import { z } from "zod";
+import type { ExtractedJobData, RawJobListing } from "./types";
+
+export const DEFAULT_GEMINI_MODEL = "gemini-flash-3.5-lite";
+export const MAX_DESCRIPTION_CHARS = 8_000;
+export const DEFAULT_MAX_RETRIES = 2;
+export const DEFAULT_RETRY_DELAY_MS = 500;
+
+export const ExtractedJobSchema = z.object({
+  isRelevantCreativeRole: z.boolean(),
+  roleCategory: z.enum([
+    "ai_video_editor",
+    "video_editor",
+    "social_media_manager",
+    "photographer",
+    "content_creator",
+    "other_creative",
+  ]),
+  employmentType: z.enum([
+    "full_time",
+    "part_time",
+    "contract",
+    "freelance",
+    "unknown",
+  ]),
+  workMode: z.enum(["remote", "hybrid", "onsite", "unknown"]),
+  locationRaw: z.string().nullable(),
+  regionTags: z.array(z.string()),
+  experienceLevel: z.enum(["entry", "mid", "senior", "lead", "unknown"]),
+  salaryMin: z.number().finite().nullable(),
+  salaryMax: z.number().finite().nullable(),
+  salaryCurrency: z.string().nullable(),
+  salaryPeriod: z.enum(["year", "month", "hour", "project"]).nullable(),
+  companyName: z.string(),
+  companyWebsite: z.string().nullable(),
+  aiTools: z.array(z.string()),
+  aiMentionSource: z.enum(["title", "description_only", "none"]),
+  requirements: z.array(z.string()),
+  summary: z.string(),
+  relevanceScore: z.number().finite(),
+});
+
+// Compile-time check ensuring Zod schema matches ExtractedJobData exactly.
+type _EnsureSchemaMatchesExtractedJobData =
+  z.infer<typeof ExtractedJobSchema> extends ExtractedJobData
+    ? ExtractedJobData extends z.infer<typeof ExtractedJobSchema>
+      ? true
+      : never
+    : never;
+const _schemaCheck: _EnsureSchemaMatchesExtractedJobData = true;
+void _schemaCheck;
+
+export interface GeminiGenerateParams {
+  model: string;
+  contents: string;
+  config: GenerateContentConfig;
+}
+
+export type GeminiGenerateFn = (
+  params: GeminiGenerateParams,
+) => Promise<{ text?: string | null }>;
+
+export interface ExtractJobDeps {
+  client?: GeminiGenerateFn;
+  maxRetries?: number;
+  retryDelayMs?: number | ((retryAttempt: number) => number);
+  apiKey?: string;
+}
+
+const GEMINI_JOB_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    isRelevantCreativeRole: {
+      type: Type.BOOLEAN,
+      description:
+        "True only for hands-on creative production roles (video editor, AI video editor, social media manager, photographer, content/UGC creator, motion designer, creative producer). False for sales, engineering, HR, or support roles even if they sell to or support creators.",
+    },
+    roleCategory: {
+      type: Type.STRING,
+      format: "enum",
+      enum: [
+        "ai_video_editor",
+        "video_editor",
+        "social_media_manager",
+        "photographer",
+        "content_creator",
+        "other_creative",
+      ],
+    },
+    employmentType: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["full_time", "part_time", "contract", "freelance", "unknown"],
+    },
+    workMode: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["remote", "hybrid", "onsite", "unknown"],
+    },
+    locationRaw: {
+      type: Type.STRING,
+      nullable: true,
+    },
+    regionTags: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    experienceLevel: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["entry", "mid", "senior", "lead", "unknown"],
+    },
+    salaryMin: {
+      type: Type.NUMBER,
+      nullable: true,
+    },
+    salaryMax: {
+      type: Type.NUMBER,
+      nullable: true,
+    },
+    salaryCurrency: {
+      type: Type.STRING,
+      nullable: true,
+    },
+    salaryPeriod: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["year", "month", "hour", "project"],
+      nullable: true,
+    },
+    companyName: {
+      type: Type.STRING,
+    },
+    companyWebsite: {
+      type: Type.STRING,
+      nullable: true,
+    },
+    aiTools: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    aiMentionSource: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["title", "description_only", "none"],
+    },
+    requirements: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    summary: {
+      type: Type.STRING,
+    },
+    relevanceScore: {
+      type: Type.INTEGER,
+    },
+  },
+  required: [
+    "isRelevantCreativeRole",
+    "roleCategory",
+    "employmentType",
+    "workMode",
+    "locationRaw",
+    "regionTags",
+    "experienceLevel",
+    "salaryMin",
+    "salaryMax",
+    "salaryCurrency",
+    "salaryPeriod",
+    "companyName",
+    "companyWebsite",
+    "aiTools",
+    "aiMentionSource",
+    "requirements",
+    "summary",
+    "relevanceScore",
+  ],
+};
+
+const SYSTEM_INSTRUCTION = `You extract structured job metadata for a creative production job board focused on AI Video Editors, Video Editors, Social Media Managers, Photographers, and Content/UGC Creators.
+
+Follow these strict classification rules:
+1. isRelevantCreativeRole: Set true ONLY if the job is a hands-on creative production, editing, photography, social media, or content creation role. Set false for sales (e.g. Account Executive, SDR, Sales Representative), software/ML/platform engineering, recruiting, customer support, or operations roles—even if they sell AI products to video editors or work at an AI creative startup.
+2. aiMentionSource:
+   - "title" if AI or generative AI creative tools are explicitly referenced in the job title.
+   - "description_only" if the title does not mention AI, but the description or tags mention generative AI tools/workflows (e.g. Runway, HeyGen, ComfyUI, Midjourney, Kling, Sora, ElevenLabs, Veo, Flux).
+   - "none" if no AI tools or AI workflows are mentioned anywhere.
+3. aiTools: Extract specific named AI creative tools mentioned in the job (e.g. Runway, ComfyUI, Midjourney, HeyGen, ElevenLabs, Kling, Sora, Veo, Flux, Pika, Synthesia, Descript, Adobe Firefly, CapCut, Luma Dream Machine, Opus Clip). Do not invent tools not mentioned.
+4. regionTags: Concise normalized tags such as "US", "UK", "EU", "Canada", "APAC", "Global Remote", or city/country names when specified.
+5. relevanceScore: Integer from 0 to 100 reflecting how well the role fits creative production with AI workflows (90-100 for core AI/creative production roles using AI tools; 60-85 for traditional creative production roles; 0-25 if irrelevant).
+6. summary: 1-2 concise, factual sentences summarizing the role and AI/creative focus.`;
+
+const AI_TOOL_ALIASES: Record<string, string> = {
+  runway: "Runway",
+  runwayml: "Runway",
+  "runway ml": "Runway",
+  "runway gen 1": "Runway",
+  "runway gen 2": "Runway",
+  "runway gen 3": "Runway",
+  "runway gen 4": "Runway",
+  "runway gen1": "Runway",
+  "runway gen2": "Runway",
+  "runway gen3": "Runway",
+  "runway gen4": "Runway",
+  comfyui: "ComfyUI",
+  "comfy ui": "ComfyUI",
+  midjourney: "Midjourney",
+  "mid journey": "Midjourney",
+  heygen: "HeyGen",
+  "hey gen": "HeyGen",
+  elevenlabs: "ElevenLabs",
+  "eleven labs": "ElevenLabs",
+  "11labs": "ElevenLabs",
+  kling: "Kling",
+  "kling ai": "Kling",
+  klingai: "Kling",
+  sora: "Sora",
+  "openai sora": "Sora",
+  pika: "Pika",
+  "pika labs": "Pika",
+  "pika art": "Pika",
+  synthesia: "Synthesia",
+  luma: "Luma Dream Machine",
+  "luma ai": "Luma Dream Machine",
+  "luma dream machine": "Luma Dream Machine",
+  "dream machine": "Luma Dream Machine",
+  "stable diffusion": "Stable Diffusion",
+  stablediffusion: "Stable Diffusion",
+  sdxl: "Stable Diffusion",
+  "sd 1 5": "Stable Diffusion",
+  automatic1111: "Stable Diffusion",
+  a1111: "Stable Diffusion",
+  flux: "Flux",
+  "flux 1": "Flux",
+  "flux pro": "Flux",
+  "flux dev": "Flux",
+  "flux schnell": "Flux",
+  descript: "Descript",
+  firefly: "Adobe Firefly",
+  "adobe firefly": "Adobe Firefly",
+  capcut: "CapCut",
+  "cap cut": "CapCut",
+  veo: "Veo",
+  "veo 2": "Veo",
+  "veo 3": "Veo",
+  veo2: "Veo",
+  veo3: "Veo",
+  "google veo": "Veo",
+  krea: "Krea",
+  "krea ai": "Krea",
+  "opus clip": "Opus Clip",
+  opusclip: "Opus Clip",
+  "opus pro": "Opus Clip",
+  topaz: "Topaz Video AI",
+  "topaz video ai": "Topaz Video AI",
+  hailuo: "Hailuo",
+  "hailuo ai": "Hailuo",
+  "minimax hailuo": "Hailuo",
+  higgsfield: "Higgsfield",
+  "higgsfield ai": "Higgsfield",
+  seedance: "Seedance",
+  wan: "Wan",
+  "wan 2 1": "Wan",
+  "dall e": "DALL-E",
+  "dall e 3": "DALL-E",
+  dalle: "DALL-E",
+  ideogram: "Ideogram",
+  magnific: "Magnific",
+  "magnific ai": "Magnific",
+  pikaso: "Pikaso",
+  "freepik pikaso": "Pikaso",
+  chatgpt: "ChatGPT",
+  "gpt 4": "ChatGPT",
+  "gpt 4o": "ChatGPT",
+  claude: "Claude",
+  gemini: "Gemini",
+  "google gemini": "Gemini",
+  suno: "Suno",
+  "suno ai": "Suno",
+  udio: "Udio",
+  lora: "LoRA",
+  loras: "LoRA",
+};
+
+const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const NON_TRANSIENT_HTTP_STATUSES = new Set([400, 401, 403, 404, 422]);
+
+export function getGeminiModelName(): string {
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function truncateDescription(
+  descriptionText: string,
+  maxChars: number = MAX_DESCRIPTION_CHARS,
+): string {
+  if (!descriptionText || descriptionText.length <= maxChars) {
+    return descriptionText ?? "";
+  }
+
+  let end = maxChars;
+  const lastCodeUnit = descriptionText.charCodeAt(end - 1);
+  // Avoid splitting a UTF-16 surrogate pair at the boundary.
+  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff && end > 0) {
+    end -= 1;
+  }
+
+  return descriptionText.slice(0, end);
+}
+
+function toTitleCase(value: string): string {
+  return value
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export function normalizeAiToolName(rawName: string): string | null {
+  const collapsed = rawName.trim().replace(/\s+/g, " ");
+  if (!collapsed) {
+    return null;
+  }
+
+  const lookupKey = collapsed
+    .toLowerCase()
+    .replace(/[-._/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const canonical = AI_TOOL_ALIASES[lookupKey];
+  if (canonical) {
+    return canonical;
+  }
+
+  const isAllLower = collapsed === collapsed.toLowerCase();
+  const isAllUpper = collapsed === collapsed.toUpperCase();
+  if (isAllLower || isAllUpper) {
+    return toTitleCase(collapsed);
+  }
+
+  return collapsed;
+}
+
+function normalizeStringList(items: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const item of items) {
+    const cleaned = item.trim().replace(/\s+/g, " ");
+    if (!cleaned) {
+      continue;
+    }
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(cleaned);
+    }
+  }
+
+  return result;
+}
+
+function normalizeAiTools(tools: string[]): string[] {
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+
+  for (const tool of tools) {
+    const clean = normalizeAiToolName(tool);
+    if (!clean) {
+      continue;
+    }
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      normalized.push(clean);
+    }
+  }
+
+  return normalized;
+}
+
+function clampRelevanceScore(score: number): number {
+  if (!Number.isFinite(score)) {
+    return 0;
+  }
+  return Math.round(Math.min(100, Math.max(0, score)));
+}
+
+function normalizeExtractedData(
+  parsed: ExtractedJobData,
+  listing: RawJobListing,
+): ExtractedJobData {
+  const companyName = parsed.companyName.trim() || listing.companyName.trim();
+  const companyWebsite = parsed.companyWebsite?.trim() || null;
+  const locationRaw = parsed.locationRaw?.trim() || null;
+  const salaryCurrency = parsed.salaryCurrency?.trim()
+    ? parsed.salaryCurrency.trim().toUpperCase()
+    : null;
+
+  return {
+    ...parsed,
+    companyName,
+    companyWebsite,
+    locationRaw,
+    salaryCurrency,
+    regionTags: normalizeStringList(parsed.regionTags),
+    aiTools: normalizeAiTools(parsed.aiTools),
+    requirements: normalizeStringList(parsed.requirements),
+    summary: parsed.summary.trim(),
+    relevanceScore: clampRelevanceScore(parsed.relevanceScore),
+  };
+}
+
+function buildExtractionPrompt(listing: RawJobListing): string {
+  const truncatedDescription = truncateDescription(
+    listing.descriptionText,
+    MAX_DESCRIPTION_CHARS,
+  );
+
+  const metadataLines = [
+    `Title: ${listing.title}`,
+    `Company: ${listing.companyName}`,
+    listing.companyWebsite ? `Company Website: ${listing.companyWebsite}` : null,
+    listing.locationRaw ? `Location: ${listing.locationRaw}` : null,
+    listing.workModeHint ? `Work Mode Hint: ${listing.workModeHint}` : null,
+    listing.employmentTypeHint
+      ? `Employment Type Hint: ${listing.employmentTypeHint}`
+      : null,
+    listing.salaryMinHint != null || listing.salaryMaxHint != null
+      ? `Salary Hint: ${listing.salaryMinHint ?? "?"}-${listing.salaryMaxHint ?? "?"} ${listing.salaryCurrencyHint ?? ""} ${listing.salaryPeriodHint ?? ""}`.trim()
+      : null,
+    listing.tags?.length ? `Tags: ${listing.tags.join(", ")}` : null,
+  ].filter(Boolean);
+
+  return `${metadataLines.join("\n")}\n\nDescription:\n${truncatedDescription}`;
+}
+
+function getErrorStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+
+  const record = error as Record<string, unknown>;
+  for (const key of ["status", "statusCode"]) {
+    const val = record[key];
+    if (typeof val === "number" && Number.isFinite(val)) {
+      return val;
+    }
+  }
+
+  if (typeof record.cause === "object" && record.cause !== null) {
+    return getErrorStatus(record.cause);
+  }
+
+  return undefined;
+}
+
+function isTransientError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  if (status !== undefined) {
+    if (NON_TRANSIENT_HTTP_STATUSES.has(status)) {
+      return false;
+    }
+    if (TRANSIENT_HTTP_STATUSES.has(status)) {
+      return true;
+    }
+  }
+
+  const message =
+    error instanceof Error ? error.message : String(error ?? "");
+  if (/\b(?:400|401|403|404|422)\b/.test(message)) {
+    return false;
+  }
+
+  return (
+    /\b(?:408|429|500|502|503|504)\b/.test(message) ||
+    /(?:rate\s*limit|too\s*many\s*requests|resource\s*exhausted|unavailable|timeout|timed\s*out|econnreset|econnrefused|etimedout|fetch\s*failed|network)/i.test(
+      message,
+    )
+  );
+}
+
+function computeRetryDelay(
+  retryAttempt: number,
+  retryDelayMs?: number | ((retryAttempt: number) => number),
+): number {
+  if (typeof retryDelayMs === "function") {
+    return Math.max(0, retryDelayMs(retryAttempt));
+  }
+
+  const baseMs = retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+  if (baseMs <= 0) {
+    return 0;
+  }
+  return baseMs * 3 ** retryAttempt;
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createDefaultGeminiClient(apiKey?: string): GeminiGenerateFn {
+  const resolvedKey = apiKey ?? process.env.GEMINI_API_KEY;
+  if (!resolvedKey) {
+    throw new Error(
+      "GEMINI_API_KEY environment variable is required when no Gemini client is injected.",
+    );
+  }
+
+  const ai = new GoogleGenAI({ apiKey: resolvedKey });
+  return (params) => ai.models.generateContent(params);
+}
+
+function stripOptionalCodeFence(rawText: string): string {
+  const trimmed = rawText.trim();
+  if (!trimmed.startsWith("```")) {
+    return trimmed;
+  }
+  return trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+}
+
+function parseAndValidateGeminiResponse(
+  rawText: string | null | undefined,
+  listing: RawJobListing,
+): ExtractedJobData {
+  if (!rawText || !rawText.trim()) {
+    throw new Error(
+      `Gemini returned an empty response for job "${listing.title}".`,
+    );
+  }
+
+  const jsonCandidate = stripOptionalCodeFence(rawText);
+
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(jsonCandidate);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Gemini returned malformed JSON for job "${listing.title}": ${reason}`,
+    );
+  }
+
+  const validation = ExtractedJobSchema.safeParse(decoded);
+  if (!validation.success) {
+    const issues = validation.error.issues
+      .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(
+      `Gemini response failed schema validation for job "${listing.title}": ${issues}`,
+    );
+  }
+
+  return normalizeExtractedData(validation.data, listing);
+}
+
+/**
+ * Extracts and normalizes structured job metadata from a RawJobListing using
+ * Gemini structured JSON output, Zod validation, and exponential backoff retries
+ * for transient HTTP 429/503 errors.
+ */
+export async function extractJobWithGemini(
+  listing: RawJobListing,
+  deps?: ExtractJobDeps,
+): Promise<ExtractedJobData> {
+  const client = deps?.client ?? createDefaultGeminiClient(deps?.apiKey);
+  const maxRetries = Math.max(0, deps?.maxRetries ?? DEFAULT_MAX_RETRIES);
+  const maxAttempts = maxRetries + 1;
+  const model = getGeminiModelName();
+  const contents = buildExtractionPrompt(listing);
+  const config: GenerateContentConfig = {
+    systemInstruction: SYSTEM_INSTRUCTION,
+    temperature: 0.1,
+    responseMimeType: "application/json",
+    responseSchema: GEMINI_JOB_RESPONSE_SCHEMA,
+  };
+
+  let response: { text?: string | null } | undefined;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      response = await client({ model, contents, config });
+      break;
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      const transient = isTransientError(error);
+
+      if (!transient) {
+        throw new Error(
+          `Gemini extraction failed for job "${listing.title}" with non-retryable error: ${errorMessage}`,
+        );
+      }
+
+      if (attempt >= maxRetries) {
+        throw new Error(
+          `Gemini extraction failed after ${maxAttempts} attempts for job "${listing.title}": ${errorMessage}`,
+        );
+      }
+
+      const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs);
+      await sleep(delayMs);
+    }
+  }
+
+  return parseAndValidateGeminiResponse(response?.text, listing);
+}
