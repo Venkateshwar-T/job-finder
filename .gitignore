@@ -4,10 +4,14 @@ node_modules/
 # Next.js
 .next/
 out/
+next-env.d.ts
+
+# TypeScript
+*.tsbuildinfo
 
 # Environment
-.env
-.env*.local
+.env*
+!.env.example
 
 # Superpowers SDD scratch workspace
 .superpowers/
