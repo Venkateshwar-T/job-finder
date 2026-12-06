@@ -79,10 +79,11 @@ export function FilterBar({
             type="button"
             aria-pressed={filters.aiOnly}
             onClick={() =>
-              onUpdateFilters({
-                aiOnly: !filters.aiOnly,
-                hiddenAiOnly: !filters.aiOnly ? filters.hiddenAiOnly : false,
-              })
+              onUpdateFilters(
+                filters.aiOnly
+                  ? { aiOnly: false }
+                  : { aiOnly: true, hiddenAiOnly: false },
+              )
             }
             className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
               filters.aiOnly
@@ -98,10 +99,11 @@ export function FilterBar({
             type="button"
             aria-pressed={filters.hiddenAiOnly}
             onClick={() =>
-              onUpdateFilters({
-                hiddenAiOnly: !filters.hiddenAiOnly,
-                aiOnly: !filters.hiddenAiOnly ? false : filters.aiOnly,
-              })
+              onUpdateFilters(
+                filters.hiddenAiOnly
+                  ? { hiddenAiOnly: false }
+                  : { hiddenAiOnly: true, aiOnly: false },
+              )
             }
             className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
               filters.hiddenAiOnly
@@ -221,6 +223,10 @@ export function FilterBar({
           className={SELECT_BASE_CLASS}
         >
           <option value="">All AI Tools</option>
+          {filters.aiTool &&
+          !meta.topAiTools.some((tool) => tool.value === filters.aiTool) ? (
+            <option value={filters.aiTool}>{filters.aiTool}</option>
+          ) : null}
           {meta.topAiTools.map((tool) => (
             <option key={tool.value} value={tool.value}>
               {tool.value} ({tool.count})

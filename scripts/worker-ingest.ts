@@ -1,5 +1,8 @@
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { IngestionTrigger } from "@/db";
 import { runIngestionPipeline } from "@/lib/pipeline/runner";
+import { loadEnvFiles } from "./load-env";
 
 function parsePositiveIntFlag(
   args: string[],
@@ -40,7 +43,14 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  console.error("[worker:ingest] Fatal error:", error);
-  process.exitCode = 1;
-});
+const isDirectExecution =
+  typeof process.argv[1] === "string" &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectExecution) {
+  loadEnvFiles();
+  main().catch((error: unknown) => {
+    console.error("[worker:ingest] Fatal error:", error);
+    process.exitCode = 1;
+  });
+}

@@ -28,6 +28,20 @@ interface JobsApiResponse {
   nextCursor: string | null;
 }
 
+export function shouldCommitLoadMoreResponse(params: {
+  aborted: boolean;
+  requestToken: number;
+  currentToken: number;
+  requestQueryString: string;
+  currentQueryString: string;
+}): boolean {
+  return (
+    !params.aborted &&
+    params.requestToken === params.currentToken &&
+    params.requestQueryString === params.currentQueryString
+  );
+}
+
 export function JobBoardClient({
   initialJobs,
   initialNextCursor,
@@ -49,11 +63,12 @@ export function JobBoardClient({
     buildJobsApiSearchParams(initialFilters).toString(),
   );
   const isFirstFetchEffectRef = useRef(true);
-  const activeQueryTokenRef = useRef(0);
+  const loadMoreTokenRef = useRef(0);
   const activeQueryStringRef = useRef(initialParamsStringRef.current);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
 
   const abortLoadMore = useCallback(() => {
+    loadMoreTokenRef.current += 1;
     if (loadMoreControllerRef.current) {
       loadMoreControllerRef.current.abort();
       loadMoreControllerRef.current = null;
@@ -83,7 +98,6 @@ export function JobBoardClient({
 
   useEffect(() => {
     activeQueryStringRef.current = queryString;
-    activeQueryTokenRef.current += 1;
     abortLoadMore();
 
     if (dbUnavailable) return;
@@ -99,7 +113,6 @@ export function JobBoardClient({
     window.history.replaceState(null, "", nextUrl);
 
     const controller = new AbortController();
-    const requestToken = activeQueryTokenRef.current;
     setIsLoading(true);
     setFetchError(null);
 
@@ -113,7 +126,7 @@ export function JobBoardClient({
         return (await response.json()) as JobsApiResponse;
       })
       .then((data) => {
-        if (controller.signal.aborted || activeQueryTokenRef.current !== requestToken) {
+        if (controller.signal.aborted) {
           return;
         }
         setJobs(data.items);
@@ -121,7 +134,7 @@ export function JobBoardClient({
         setIsLoading(false);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted || activeQueryTokenRef.current !== requestToken) {
+        if (controller.signal.aborted) {
           return;
         }
         setFetchError(
@@ -138,7 +151,6 @@ export function JobBoardClient({
 
   const handleSearchChange = useCallback(
     (value: string) => {
-      activeQueryTokenRef.current += 1;
       abortLoadMore();
       setFilters((prev) => ({ ...prev, q: value }));
     },
@@ -147,7 +159,6 @@ export function JobBoardClient({
 
   const handleUpdateFilters = useCallback(
     (patch: Partial<JobBoardFilters>) => {
-      activeQueryTokenRef.current += 1;
       abortLoadMore();
       setFilters((prev) => ({ ...prev, ...patch }));
     },
@@ -155,7 +166,6 @@ export function JobBoardClient({
   );
 
   const handleResetFilters = useCallback(() => {
-    activeQueryTokenRef.current += 1;
     abortLoadMore();
     setFilters(DEFAULT_FILTERS);
     setDebouncedQ("");
@@ -168,7 +178,7 @@ export function JobBoardClient({
 
     const controller = new AbortController();
     loadMoreControllerRef.current = controller;
-    const requestToken = activeQueryTokenRef.current;
+    const requestToken = loadMoreTokenRef.current;
     const requestQueryString = queryString;
 
     setIsLoadingMore(true);
@@ -185,9 +195,13 @@ export function JobBoardClient({
       const data = (await response.json()) as JobsApiResponse;
 
       if (
-        controller.signal.aborted ||
-        activeQueryTokenRef.current !== requestToken ||
-        activeQueryStringRef.current !== requestQueryString
+        !shouldCommitLoadMoreResponse({
+          aborted: controller.signal.aborted,
+          requestToken,
+          currentToken: loadMoreTokenRef.current,
+          requestQueryString,
+          currentQueryString: activeQueryStringRef.current,
+        })
       ) {
         return;
       }
@@ -196,9 +210,13 @@ export function JobBoardClient({
       setNextCursor(data.nextCursor);
     } catch (error: unknown) {
       if (
-        controller.signal.aborted ||
-        activeQueryTokenRef.current !== requestToken ||
-        activeQueryStringRef.current !== requestQueryString
+        !shouldCommitLoadMoreResponse({
+          aborted: controller.signal.aborted,
+          requestToken,
+          currentToken: loadMoreTokenRef.current,
+          requestQueryString,
+          currentQueryString: activeQueryStringRef.current,
+        })
       ) {
         return;
       }

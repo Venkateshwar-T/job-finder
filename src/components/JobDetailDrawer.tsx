@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -23,6 +23,22 @@ export interface JobDetailDrawerProps {
   onClose: () => void;
 }
 
+export function clearScheduledTimer(
+  timerRef: { current: number | null },
+  clearFn: (id: number) => void = window.clearTimeout,
+): void {
+  if (timerRef.current !== null) {
+    clearFn(timerRef.current);
+    timerRef.current = null;
+  }
+}
+
+export function restoreFocusElement(element: HTMLElement | null): void {
+  if (element && element.isConnected && typeof element.focus === "function") {
+    element.focus();
+  }
+}
+
 export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) {
   const [detail, setDetail] = useState<PublicJobDetailData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -30,7 +46,12 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
   const [copied, setCopied] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
 
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const copyTimeoutRef = useRef<number | null>(null);
+
   const selectedId = selectedJob?.id ?? null;
+  const isOpen = selectedId !== null;
 
   useEffect(() => {
     if (!selectedId) {
@@ -74,6 +95,30 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
   }, [selectedId, retryToken]);
 
   useEffect(() => {
+    setCopied(false);
+    clearScheduledTimer(copyTimeoutRef);
+    return () => {
+      clearScheduledTimer(copyTimeoutRef);
+    };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    closeButtonRef.current?.focus();
+
+    return () => {
+      const previousElement = previousFocusRef.current;
+      previousFocusRef.current = null;
+      restoreFocusElement(previousElement);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!selectedId) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -105,9 +150,14 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
     try {
       const shareUrl = `${window.location.origin}/jobs/${activeJob.id}`;
       await navigator.clipboard.writeText(shareUrl);
+      clearScheduledTimer(copyTimeoutRef);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      copyTimeoutRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimeoutRef.current = null;
+      }, 1800);
     } catch {
+      clearScheduledTimer(copyTimeoutRef);
       setCopied(false);
     }
   };
@@ -175,6 +225,7 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close role details"

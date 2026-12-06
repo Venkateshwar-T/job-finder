@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, sources, type ConnectorType, type Database } from "@/db";
+import { loadEnvFiles } from "./load-env";
 
 const SeedSourceSchema = z.object({
   name: z.string().min(1),
@@ -107,6 +108,7 @@ const isDirectExecution =
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
 
 if (isDirectExecution) {
+  loadEnvFiles();
   main().catch((error: unknown) => {
     console.error("[sources:seed] Failed:", error);
     process.exitCode = 1;
