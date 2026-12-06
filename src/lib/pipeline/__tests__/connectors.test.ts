@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchWithTimeout } from "../http";
+import { fetchWithTimeout, resetHostDelayTracker } from "../http";
 import { getConnector } from "../connectors";
-import { isAllowedByRobotsTxt } from "../connectors/html-board";
+import {
+  DEFAULT_HTML_BOARD_POLITE_DELAY_MS,
+  isAllowedByRobotsTxt,
+} from "../connectors/html-board";
 import type { SourceRecord } from "../types";
 
 function makeSource(
@@ -40,6 +43,7 @@ function mockFetchOnce(body: unknown, init?: ResponseInit & { contentType?: stri
 }
 
 afterEach(() => {
+  resetHostDelayTracker();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -442,7 +446,7 @@ describe("source connectors", () => {
     expect(listings[0].descriptionText).toContain("Photoshop & Firefly");
   });
 
-  it("parses html_board selector configs with relative URLs and respects robots.txt rules", async () => {
+  it("parses html_board selector configs with relative URLs, checks robots.txt by default, and enforces non-zero default polite delay", async () => {
     const html = `
       <html>
         <body>
@@ -467,11 +471,23 @@ describe("source connectors", () => {
         </body>
       </html>`;
 
-    mockFetchOnce(html, { contentType: "text/html" });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response("User-agent: *\nAllow: /jobs\n", { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(html, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
 
     const listings = await getConnector("html_board").fetchListings(
       makeSource("html_board", {
         boardUrl: "https://creativeboard.example.com/jobs",
+        politeDelayMs: 0,
         selectors: {
           listing: ".job-card",
           title: ".job-title",
@@ -484,6 +500,13 @@ describe("source connectors", () => {
       }),
     );
 
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://creativeboard.example.com/robots.txt",
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "https://creativeboard.example.com/jobs",
+    );
     expect(listings).toHaveLength(1);
     expect(listings[0]).toMatchObject({
       title: "AI Video Producer",
@@ -503,6 +526,7 @@ describe("source connectors", () => {
     expect(isAllowedByRobotsTxt(robots, "/jobs")).toBe(true);
     expect(isAllowedByRobotsTxt(robots, "/private-board/list")).toBe(false);
 
+    // Disallows blocked paths by default even when checkRobotsTxt is omitted from config
     const robotsFetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -513,7 +537,7 @@ describe("source connectors", () => {
     const blockedListings = await getConnector("html_board").fetchListings(
       makeSource("html_board", {
         boardUrl: "https://creativeboard.example.com/private-board",
-        checkRobotsTxt: true,
+        politeDelayMs: 0,
         selectors: {
           listing: ".job-card",
           title: ".job-title",
@@ -523,6 +547,43 @@ describe("source connectors", () => {
     );
     expect(blockedListings).toEqual([]);
     expect(robotsFetchMock).toHaveBeenCalledTimes(1);
+    expect(robotsFetchMock.mock.calls[0]?.[0]).toBe(
+      "https://creativeboard.example.com/robots.txt",
+    );
+
+    // Default politeDelayMs is non-zero and spaces consecutive same-host fetches
+    expect(DEFAULT_HTML_BOARD_POLITE_DELAY_MS).toBeGreaterThan(0);
+    resetHostDelayTracker();
+    const callTimestamps: number[] = [];
+    const throttledFetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => {
+        callTimestamps.push(Date.now());
+        if (callTimestamps.length === 1) {
+          return new Response("User-agent: *\nAllow: /jobs\n", { status: 200 });
+        }
+        return new Response(html, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        });
+      });
+    vi.stubGlobal("fetch", throttledFetchMock);
+
+    const throttledListings = await getConnector("html_board").fetchListings(
+      makeSource("html_board", {
+        boardUrl: "https://throttledboard.example.com/jobs",
+        selectors: {
+          listing: ".job-card",
+          title: ".job-title",
+          link: "a.job-link",
+        },
+      }),
+    );
+    expect(throttledListings).toHaveLength(1);
+    expect(callTimestamps).toHaveLength(2);
+    expect(callTimestamps[1] - callTimestamps[0]).toBeGreaterThanOrEqual(
+      DEFAULT_HTML_BOARD_POLITE_DELAY_MS - 50,
+    );
   });
 
   it("throws a descriptive error when an upstream feed returns a non-OK HTTP status", async () => {

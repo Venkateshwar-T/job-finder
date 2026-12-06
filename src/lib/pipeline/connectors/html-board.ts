@@ -10,6 +10,8 @@ import {
   resolveSourceCompanyName,
 } from "./shared";
 
+export const DEFAULT_HTML_BOARD_POLITE_DELAY_MS = 1_000;
+
 export interface HtmlBoardSelectors {
   listing: string;
   title: string;
@@ -110,11 +112,17 @@ export function isAllowedByRobotsTxt(
   return bestRule ? bestRule.allow : true;
 }
 
-async function checkRobotsCompliance(boardUrl: string): Promise<boolean> {
+async function checkRobotsCompliance(
+  boardUrl: string,
+  politeDelayMs: number,
+): Promise<boolean> {
   const parsed = new URL(boardUrl);
   const robotsUrl = `${parsed.origin}/robots.txt`;
   try {
-    const response = await fetchWithTimeout(robotsUrl, { timeoutMs: 5_000 });
+    const response = await fetchWithTimeout(robotsUrl, {
+      timeoutMs: 5_000,
+      politeDelayMs,
+    });
     if (!response.ok) {
       return true;
     }
@@ -137,18 +145,20 @@ export const htmlBoardConnector: SourceConnector = {
       );
     }
 
-    if (source.config.checkRobotsTxt === true) {
-      const allowed = await checkRobotsCompliance(boardUrl);
+    const politeDelayMs =
+      typeof source.config.politeDelayMs === "number"
+        ? source.config.politeDelayMs
+        : DEFAULT_HTML_BOARD_POLITE_DELAY_MS;
+
+    if (source.config.checkRobotsTxt !== false) {
+      const allowed = await checkRobotsCompliance(boardUrl, politeDelayMs);
       if (!allowed) {
         return [];
       }
     }
 
     const html = await fetchText(boardUrl, {
-      politeDelayMs:
-        typeof source.config.politeDelayMs === "number"
-          ? source.config.politeDelayMs
-          : 0,
+      politeDelayMs,
       headers: {
         accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
       },
