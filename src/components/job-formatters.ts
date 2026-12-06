@@ -292,3 +292,18 @@ export function buildJobsApiSearchParams(
   if (cursor) params.set("cursor", cursor);
   return params;
 }
+
+export function mergePaginatedJobs(
+  existing: readonly PublicJobCardData[],
+  incoming: readonly PublicJobCardData[],
+): PublicJobCardData[] {
+  const seen = new Set(existing.map((item) => item.id));
+  const merged = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}

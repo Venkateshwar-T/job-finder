@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,20 +19,22 @@ import {
 
 export const dynamic = "force-dynamic";
 
-async function loadJobSafe(
-  id: string,
-): Promise<{ status: "ok"; job: PublicJobDetail | null } | { status: "db_unavailable" }> {
-  if (!process.env.DATABASE_URL) {
-    return { status: "db_unavailable" };
-  }
-  try {
-    const job = await getPublicJobById(id);
-    return { status: "ok", job };
-  } catch (error) {
-    console.error("[JobDetailPage] Failed to fetch job:", error);
-    return { status: "db_unavailable" };
-  }
-}
+const loadJobSafe = cache(
+  async (
+    id: string,
+  ): Promise<{ status: "ok"; job: PublicJobDetail | null } | { status: "db_unavailable" }> => {
+    if (!process.env.DATABASE_URL) {
+      return { status: "db_unavailable" };
+    }
+    try {
+      const job = await getPublicJobById(id);
+      return { status: "ok", job };
+    } catch (error) {
+      console.error("[JobDetailPage] Failed to fetch job:", error);
+      return { status: "db_unavailable" };
+    }
+  },
+);
 
 export async function generateMetadata({
   params,

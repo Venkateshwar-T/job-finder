@@ -10,6 +10,7 @@ import {
   DEFAULT_FILTERS,
   buildJobsApiSearchParams,
   hasActiveFilters,
+  mergePaginatedJobs,
   type JobBoardFilters,
   type PublicJobCardData,
 } from "./job-formatters";
@@ -48,6 +49,17 @@ export function JobBoardClient({
     buildJobsApiSearchParams(initialFilters).toString(),
   );
   const isFirstFetchEffectRef = useRef(true);
+  const activeQueryTokenRef = useRef(0);
+  const activeQueryStringRef = useRef(initialParamsStringRef.current);
+  const loadMoreControllerRef = useRef<AbortController | null>(null);
+
+  const abortLoadMore = useCallback(() => {
+    if (loadMoreControllerRef.current) {
+      loadMoreControllerRef.current.abort();
+      loadMoreControllerRef.current = null;
+    }
+    setIsLoadingMore(false);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -70,6 +82,10 @@ export function JobBoardClient({
   );
 
   useEffect(() => {
+    activeQueryStringRef.current = queryString;
+    activeQueryTokenRef.current += 1;
+    abortLoadMore();
+
     if (dbUnavailable) return;
 
     if (isFirstFetchEffectRef.current) {
@@ -83,6 +99,7 @@ export function JobBoardClient({
     window.history.replaceState(null, "", nextUrl);
 
     const controller = new AbortController();
+    const requestToken = activeQueryTokenRef.current;
     setIsLoading(true);
     setFetchError(null);
 
@@ -96,65 +113,103 @@ export function JobBoardClient({
         return (await response.json()) as JobsApiResponse;
       })
       .then((data) => {
+        if (controller.signal.aborted || activeQueryTokenRef.current !== requestToken) {
+          return;
+        }
         setJobs(data.items);
         setNextCursor(data.nextCursor);
         setIsLoading(false);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || activeQueryTokenRef.current !== requestToken) {
+          return;
+        }
         setFetchError(
           error instanceof Error ? error.message : "Could not refresh listings.",
         );
         setIsLoading(false);
       });
 
-    return () => controller.abort();
-  }, [queryString, dbUnavailable, retryCount]);
+    return () => {
+      controller.abort();
+      abortLoadMore();
+    };
+  }, [queryString, dbUnavailable, retryCount, abortLoadMore]);
 
-  const handleSearchChange = useCallback((value: string) => {
-    setFilters((prev) => ({ ...prev, q: value }));
-  }, []);
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      activeQueryTokenRef.current += 1;
+      abortLoadMore();
+      setFilters((prev) => ({ ...prev, q: value }));
+    },
+    [abortLoadMore],
+  );
 
-  const handleUpdateFilters = useCallback((patch: Partial<JobBoardFilters>) => {
-    setFilters((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const handleUpdateFilters = useCallback(
+    (patch: Partial<JobBoardFilters>) => {
+      activeQueryTokenRef.current += 1;
+      abortLoadMore();
+      setFilters((prev) => ({ ...prev, ...patch }));
+    },
+    [abortLoadMore],
+  );
 
   const handleResetFilters = useCallback(() => {
+    activeQueryTokenRef.current += 1;
+    abortLoadMore();
     setFilters(DEFAULT_FILTERS);
     setDebouncedQ("");
-  }, []);
+  }, [abortLoadMore]);
 
   const handleLoadMore = async () => {
-    if (!nextCursor || isLoadingMore) return;
+    if (!nextCursor || isLoadingMore || isLoading) return;
+
+    abortLoadMore();
+
+    const controller = new AbortController();
+    loadMoreControllerRef.current = controller;
+    const requestToken = activeQueryTokenRef.current;
+    const requestQueryString = queryString;
 
     setIsLoadingMore(true);
     setFetchError(null);
 
     try {
       const params = buildJobsApiSearchParams(effectiveFilters, nextCursor);
-      const response = await fetch(`/api/v1/jobs?${params.toString()}`);
+      const response = await fetch(`/api/v1/jobs?${params.toString()}`, {
+        signal: controller.signal,
+      });
       if (!response.ok) {
         throw new Error(`Failed to load more roles (${response.status})`);
       }
       const data = (await response.json()) as JobsApiResponse;
 
-      setJobs((prev) => {
-        const seen = new Set(prev.map((item) => item.id));
-        const merged = [...prev];
-        for (const item of data.items) {
-          if (!seen.has(item.id)) {
-            merged.push(item);
-          }
-        }
-        return merged;
-      });
+      if (
+        controller.signal.aborted ||
+        activeQueryTokenRef.current !== requestToken ||
+        activeQueryStringRef.current !== requestQueryString
+      ) {
+        return;
+      }
+
+      setJobs((prev) => mergePaginatedJobs(prev, data.items));
       setNextCursor(data.nextCursor);
     } catch (error: unknown) {
+      if (
+        controller.signal.aborted ||
+        activeQueryTokenRef.current !== requestToken ||
+        activeQueryStringRef.current !== requestQueryString
+      ) {
+        return;
+      }
       setFetchError(
         error instanceof Error ? error.message : "Unable to load additional roles.",
       );
     } finally {
-      setIsLoadingMore(false);
+      if (loadMoreControllerRef.current === controller) {
+        loadMoreControllerRef.current = null;
+        setIsLoadingMore(false);
+      }
     }
   };
 
@@ -311,7 +366,7 @@ export function JobBoardClient({
             <button
               type="button"
               onClick={handleLoadMore}
-              disabled={isLoadingMore}
+              disabled={isLoadingMore || isLoading}
               className="inline-flex items-center gap-2 rounded-xl border border-[#E6E2DA] bg-white px-5 py-2.5 text-sm font-medium text-[#141413] transition-colors hover:border-[#141413]/40 hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isLoadingMore ? (
