@@ -8,6 +8,7 @@ import {
   clampLimit,
   decodeCursor,
   encodeCursor,
+  getPublicJobById,
   toPublicJobDetail,
   toPublicJobSummary,
 } from "../queries";
@@ -150,6 +151,9 @@ describe("buildJobFilterConditions", () => {
     expect(h24.sql).toContain('coalesce("jobs"."posted_at", "jobs"."first_seen_at") >=');
     expect(h24.params).toContainEqual(new Date("2026-12-05T12:00:00.000Z"));
 
+    const d3 = compileConditions({ postedWithin: "3d" }, now);
+    expect(d3.params).toContainEqual(new Date("2026-12-03T12:00:00.000Z"));
+
     const d7 = compileConditions({ postedWithin: "7d" }, now);
     expect(d7.params).toContainEqual(new Date("2026-11-29T12:00:00.000Z"));
 
@@ -213,5 +217,23 @@ describe("buildJobOrderBy and pagination helpers", () => {
     expect(clampLimit(100)).toBe(50);
     expect(clampLimit(0)).toBe(1);
     expect(clampLimit(15)).toBe(15);
+  });
+});
+
+describe("getPublicJobById", () => {
+  it("returns null for malformed non-UUID ids without hitting the database", async () => {
+    const originalDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    try {
+      await expect(getPublicJobById("not-a-uuid")).resolves.toBeNull();
+      await expect(getPublicJobById("")).resolves.toBeNull();
+      await expect(getPublicJobById("11111111-1111-1111-1111-11111111111z")).resolves.toBeNull();
+    } finally {
+      if (originalDbUrl === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = originalDbUrl;
+      }
+    }
   });
 });

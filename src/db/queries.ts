@@ -381,11 +381,19 @@ export async function queryPublicJobs(
   };
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function getPublicJobById(
   id: string,
-  db: Database = getDb(),
+  db?: Database,
 ): Promise<PublicJobDetail | null> {
-  const rows = await db
+  if (!UUID_REGEX.test(id)) {
+    return null;
+  }
+
+  const client = db ?? getDb();
+  const rows = await client
     .select(PUBLIC_JOB_DETAIL_COLUMNS)
     .from(jobs)
     .where(and(eq(jobs.id, id), eq(jobs.isActive, true)))
