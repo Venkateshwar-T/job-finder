@@ -480,6 +480,117 @@ describe("upsertExtractedJob", () => {
     expect(outcome).toBe("inserted");
     expect(jobs).toHaveLength(2);
   });
+
+  it("preserves Tier-1 ATS metadata on canonicalUrl match when a lower-priority Tier-3 aggregator ingests the same URL", async () => {
+    const earlier = new Date("2026-12-04T12:00:00Z");
+    const now = new Date("2026-12-06T12:00:00Z");
+    const canonicalUrl = "https://boards.greenhouse.io/acme/jobs/123";
+    const tier1ContentHash = computeContentHash(
+      "Senior AI Video Editor",
+      "Full Tier-1 Greenhouse description with Runway, After Effects, and detailed requirements.",
+    );
+
+    const { store, jobs } = createInMemoryStore({
+      jobs: [
+        {
+          id: "job-gh-1",
+          canonicalUrl,
+          fingerprint: computeFingerprint("Acme Studios", "Senior AI Video Editor", "hybrid"),
+          contentHash: tier1ContentHash,
+          sourceId: "source-gh",
+          sourcePriority: 1,
+          title: "Senior AI Video Editor",
+          companyName: "Acme Studios",
+          companyWebsite: "https://acme.ai",
+          companyLogoUrl: null,
+          locationRaw: "Los Angeles, CA (Hybrid)",
+          workMode: "hybrid",
+          regionTags: ["US", "Los Angeles"],
+          employmentType: "full_time",
+          roleCategory: "ai_video_editor",
+          aiTools: ["Runway"],
+          aiMentionSource: "title",
+          experienceLevel: "senior",
+          salaryMin: null,
+          salaryMax: null,
+          salaryCurrency: null,
+          salaryPeriod: null,
+          requirements: ["5+ years editing", "Runway Gen-3"],
+          summary: "Rich Tier-1 ATS summary for Senior AI Video Editor.",
+          descriptionText:
+            "Full Tier-1 Greenhouse description with Runway, After Effects, and detailed requirements.",
+          relevanceScore: 96,
+          freshnessScore: 85,
+          rankScore: 90,
+          postedAt: earlier,
+          firstSeenAt: earlier,
+          lastSeenAt: earlier,
+          isActive: true,
+        },
+      ],
+    });
+
+    const outcome = await upsertExtractedJob({
+      store,
+      source: { id: "source-remoteok", priorityTier: 3 },
+      listing: {
+        title: "AI Video Editor (Aggregator Copy)",
+        companyName: "Acme",
+        applyUrl: `${canonicalUrl}?utm_source=remoteok`,
+        locationRaw: null,
+        descriptionText: "Short aggregator blurb mentioning HeyGen.",
+      },
+      extracted: makeExtracted({
+        companyName: "Acme",
+        locationRaw: null,
+        workMode: "remote",
+        regionTags: ["Global Remote"],
+        employmentType: "contract",
+        roleCategory: "video_editor",
+        experienceLevel: "entry",
+        aiTools: ["HeyGen", "runway"],
+        aiMentionSource: "description_only",
+        salaryMin: 120000,
+        salaryMax: 150000,
+        salaryCurrency: "USD",
+        salaryPeriod: "year",
+        requirements: ["Short aggregator requirement"],
+        summary: "Shorter Tier-3 summary.",
+        relevanceScore: 70,
+      }),
+      now,
+    });
+
+    expect(outcome).toBe("updated");
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      id: "job-gh-1",
+      canonicalUrl,
+      contentHash: tier1ContentHash,
+      sourceId: "source-gh",
+      sourcePriority: 1,
+      title: "Senior AI Video Editor",
+      companyName: "Acme Studios",
+      locationRaw: "Los Angeles, CA (Hybrid)",
+      workMode: "hybrid",
+      regionTags: ["US", "Los Angeles"],
+      employmentType: "full_time",
+      roleCategory: "ai_video_editor",
+      experienceLevel: "senior",
+      requirements: ["5+ years editing", "Runway Gen-3"],
+      summary: "Rich Tier-1 ATS summary for Senior AI Video Editor.",
+      descriptionText:
+        "Full Tier-1 Greenhouse description with Runway, After Effects, and detailed requirements.",
+      relevanceScore: 96,
+      salaryMin: 120000,
+      salaryMax: 150000,
+      salaryCurrency: "USD",
+      salaryPeriod: "year",
+      lastSeenAt: now,
+      isActive: true,
+    });
+    expect(jobs[0].aiTools).toEqual(["Runway", "HeyGen"]);
+  });
 });
 
 describe("runIngestionPipeline", () => {

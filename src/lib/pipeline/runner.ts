@@ -473,6 +473,141 @@ function computeJobScores(params: {
   return { freshnessScore, rankScore };
 }
 
+interface IncomingJobFields {
+  canonicalUrl: string;
+  fingerprint: string;
+  contentHash: string;
+  sourceId: string;
+  sourcePriority: number;
+  title: string;
+  companyName: string;
+  companyWebsite: string | null;
+  companyLogoUrl: string | null;
+  locationRaw: string | null;
+  workMode: WorkMode;
+  regionTags: string[];
+  employmentType: EmploymentType;
+  roleCategory: RoleCategory;
+  aiTools: string[];
+  aiMentionSource: AiMentionSource;
+  experienceLevel: ExperienceLevel;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  salaryPeriod: SalaryPeriod | null;
+  requirements: string[];
+  summary: string;
+  descriptionText: string;
+  relevanceScore: number;
+  postedAt: Date | null;
+}
+
+function buildMergedJobPatch(params: {
+  existing: StoredJobRecord;
+  incoming: IncomingJobFields;
+  shouldPromotePrimaryFields: boolean;
+  includeCanonicalUrl: boolean;
+  now: Date;
+}): Partial<NewStoredJobRecord> {
+  const { existing, incoming, shouldPromotePrimaryFields, includeCanonicalUrl, now } =
+    params;
+
+  const mergedAiTools = mergeAiToolsUnion(existing.aiTools, incoming.aiTools);
+  const mergedAiMentionSource = mergeAiMentionSource(
+    existing.aiMentionSource,
+    incoming.aiMentionSource,
+  );
+
+  const pickField = <T>(
+    existingVal: T | null,
+    incomingVal: T | null,
+  ): T | null =>
+    shouldPromotePrimaryFields
+      ? incomingVal ?? existingVal
+      : existingVal ?? incomingVal;
+
+  const salaryMin = pickField(existing.salaryMin, incoming.salaryMin);
+  const salaryMax = pickField(existing.salaryMax, incoming.salaryMax);
+  const salaryCurrency = pickField(
+    existing.salaryCurrency,
+    incoming.salaryCurrency,
+  );
+  const salaryPeriod = pickField(existing.salaryPeriod, incoming.salaryPeriod);
+  const companyWebsite = pickField(
+    existing.companyWebsite,
+    incoming.companyWebsite,
+  );
+  const companyLogoUrl = pickField(
+    existing.companyLogoUrl,
+    incoming.companyLogoUrl,
+  );
+  const postedAt = pickField(existing.postedAt, incoming.postedAt);
+
+  const relevanceScore = shouldPromotePrimaryFields
+    ? incoming.relevanceScore
+    : Math.max(existing.relevanceScore, incoming.relevanceScore);
+  const roleCategory = shouldPromotePrimaryFields
+    ? incoming.roleCategory
+    : existing.roleCategory;
+
+  const { freshnessScore, rankScore } = computeJobScores({
+    relevanceScore,
+    aiMentionSource: mergedAiMentionSource,
+    roleCategory,
+    aiTools: mergedAiTools,
+    salaryMin,
+    salaryMax,
+    referenceDate: postedAt ?? existing.firstSeenAt,
+    now,
+  });
+
+  const patch: Partial<NewStoredJobRecord> = {
+    companyWebsite,
+    companyLogoUrl,
+    aiTools: mergedAiTools,
+    aiMentionSource: mergedAiMentionSource,
+    salaryMin,
+    salaryMax,
+    salaryCurrency,
+    salaryPeriod,
+    postedAt,
+    relevanceScore,
+    freshnessScore,
+    rankScore,
+    lastSeenAt: now,
+    isActive: true,
+  };
+
+  if (shouldPromotePrimaryFields) {
+    if (includeCanonicalUrl) {
+      patch.canonicalUrl = incoming.canonicalUrl;
+    }
+    patch.fingerprint = incoming.fingerprint;
+    patch.contentHash = incoming.contentHash;
+    patch.sourceId = incoming.sourceId;
+    patch.sourcePriority = incoming.sourcePriority;
+    patch.title = incoming.title;
+    patch.companyName = incoming.companyName;
+    patch.locationRaw = incoming.locationRaw ?? existing.locationRaw;
+    patch.workMode = incoming.workMode;
+    patch.regionTags =
+      incoming.regionTags.length > 0
+        ? incoming.regionTags
+        : existing.regionTags;
+    patch.employmentType = incoming.employmentType;
+    patch.roleCategory = incoming.roleCategory;
+    patch.experienceLevel = incoming.experienceLevel;
+    patch.requirements =
+      incoming.requirements.length > 0
+        ? incoming.requirements
+        : existing.requirements;
+    patch.summary = incoming.summary;
+    patch.descriptionText = incoming.descriptionText;
+  }
+
+  return patch;
+}
+
 /**
  * Inserts a newly extracted job, updates an existing job matched by canonicalUrl,
  * or deduplicates/promotes an existing job matched by fingerprint within 45 days.
@@ -502,85 +637,52 @@ export async function upsertExtractedJob(
     params.extracted.workMode,
   );
 
-  const incomingAiTools = mergeAiToolsUnion([], params.extracted.aiTools);
-  const incomingSalaryMin =
-    params.extracted.salaryMin ?? params.listing.salaryMinHint ?? null;
-  const incomingSalaryMax =
-    params.extracted.salaryMax ?? params.listing.salaryMaxHint ?? null;
-  const incomingSalaryCurrency =
-    params.extracted.salaryCurrency ?? params.listing.salaryCurrencyHint ?? null;
-  const incomingSalaryPeriod =
-    params.extracted.salaryPeriod ?? params.listing.salaryPeriodHint ?? null;
-  const incomingCompanyWebsite =
-    params.extracted.companyWebsite ?? params.listing.companyWebsite ?? null;
-  const incomingCompanyLogoUrl = params.listing.companyLogoUrl ?? null;
-  const incomingLocationRaw =
-    params.extracted.locationRaw ?? params.listing.locationRaw ?? null;
-  const incomingPostedAt = params.listing.postedAt ?? null;
+  const incoming: IncomingJobFields = {
+    canonicalUrl,
+    fingerprint,
+    contentHash,
+    sourceId: params.source.id,
+    sourcePriority: params.source.priorityTier,
+    title: params.listing.title,
+    companyName,
+    companyWebsite:
+      params.extracted.companyWebsite ?? params.listing.companyWebsite ?? null,
+    companyLogoUrl: params.listing.companyLogoUrl ?? null,
+    locationRaw:
+      params.extracted.locationRaw ?? params.listing.locationRaw ?? null,
+    workMode: params.extracted.workMode,
+    regionTags: params.extracted.regionTags,
+    employmentType: params.extracted.employmentType,
+    roleCategory: params.extracted.roleCategory,
+    aiTools: mergeAiToolsUnion([], params.extracted.aiTools),
+    aiMentionSource: params.extracted.aiMentionSource,
+    experienceLevel: params.extracted.experienceLevel,
+    salaryMin:
+      params.extracted.salaryMin ?? params.listing.salaryMinHint ?? null,
+    salaryMax:
+      params.extracted.salaryMax ?? params.listing.salaryMaxHint ?? null,
+    salaryCurrency:
+      params.extracted.salaryCurrency ?? params.listing.salaryCurrencyHint ?? null,
+    salaryPeriod:
+      params.extracted.salaryPeriod ?? params.listing.salaryPeriodHint ?? null,
+    requirements: params.extracted.requirements,
+    summary: params.extracted.summary,
+    descriptionText: params.listing.descriptionText,
+    relevanceScore: params.extracted.relevanceScore,
+    postedAt: params.listing.postedAt ?? null,
+  };
 
   const existingByUrl = await store.findJobByCanonicalUrl(canonicalUrl);
   if (existingByUrl) {
-    const mergedAiTools = mergeAiToolsUnion(
-      existingByUrl.aiTools,
-      incomingAiTools,
-    );
-    const mergedAiMentionSource = mergeAiMentionSource(
-      existingByUrl.aiMentionSource,
-      params.extracted.aiMentionSource,
-    );
-    const salaryMin = incomingSalaryMin ?? existingByUrl.salaryMin;
-    const salaryMax = incomingSalaryMax ?? existingByUrl.salaryMax;
-    const salaryCurrency = incomingSalaryCurrency ?? existingByUrl.salaryCurrency;
-    const salaryPeriod = incomingSalaryPeriod ?? existingByUrl.salaryPeriod;
-    const postedAt = incomingPostedAt ?? existingByUrl.postedAt;
-    const shouldUpdateSource =
-      params.source.priorityTier <= existingByUrl.sourcePriority;
-
-    const { freshnessScore, rankScore } = computeJobScores({
-      relevanceScore: params.extracted.relevanceScore,
-      aiMentionSource: mergedAiMentionSource,
-      roleCategory: params.extracted.roleCategory,
-      aiTools: mergedAiTools,
-      salaryMin,
-      salaryMax,
-      referenceDate: postedAt ?? existingByUrl.firstSeenAt,
+    const patch = buildMergedJobPatch({
+      existing: existingByUrl,
+      incoming,
+      shouldPromotePrimaryFields:
+        params.source.priorityTier <= existingByUrl.sourcePriority,
+      includeCanonicalUrl: false,
       now,
     });
-
-    await store.updateJobById(existingByUrl.id, {
-      fingerprint,
-      contentHash,
-      sourceId: shouldUpdateSource ? params.source.id : existingByUrl.sourceId,
-      sourcePriority: shouldUpdateSource
-        ? params.source.priorityTier
-        : existingByUrl.sourcePriority,
-      title: params.listing.title,
-      companyName,
-      companyWebsite: incomingCompanyWebsite ?? existingByUrl.companyWebsite,
-      companyLogoUrl: incomingCompanyLogoUrl ?? existingByUrl.companyLogoUrl,
-      locationRaw: incomingLocationRaw,
-      workMode: params.extracted.workMode,
-      regionTags: params.extracted.regionTags,
-      employmentType: params.extracted.employmentType,
-      roleCategory: params.extracted.roleCategory,
-      aiTools: mergedAiTools,
-      aiMentionSource: mergedAiMentionSource,
-      experienceLevel: params.extracted.experienceLevel,
-      salaryMin,
-      salaryMax,
-      salaryCurrency,
-      salaryPeriod,
-      requirements: params.extracted.requirements,
-      summary: params.extracted.summary,
-      descriptionText: params.listing.descriptionText,
-      relevanceScore: params.extracted.relevanceScore,
-      freshnessScore,
-      rankScore,
-      postedAt,
-      lastSeenAt: now,
-      isActive: true,
-    });
-
+    await store.updateJobById(existingByUrl.id, patch);
     return "updated";
   }
 
@@ -593,146 +695,58 @@ export async function upsertExtractedJob(
   );
 
   if (existingByFingerprint) {
-    const mergedAiTools = mergeAiToolsUnion(
-      existingByFingerprint.aiTools,
-      incomingAiTools,
-    );
-    const mergedAiMentionSource = mergeAiMentionSource(
-      existingByFingerprint.aiMentionSource,
-      params.extracted.aiMentionSource,
-    );
-    const isHigherPrioritySource =
-      params.source.priorityTier < existingByFingerprint.sourcePriority;
-
-    const salaryMin = isHigherPrioritySource
-      ? incomingSalaryMin ?? existingByFingerprint.salaryMin
-      : existingByFingerprint.salaryMin ?? incomingSalaryMin;
-    const salaryMax = isHigherPrioritySource
-      ? incomingSalaryMax ?? existingByFingerprint.salaryMax
-      : existingByFingerprint.salaryMax ?? incomingSalaryMax;
-    const salaryCurrency = isHigherPrioritySource
-      ? incomingSalaryCurrency ?? existingByFingerprint.salaryCurrency
-      : existingByFingerprint.salaryCurrency ?? incomingSalaryCurrency;
-    const salaryPeriod = isHigherPrioritySource
-      ? incomingSalaryPeriod ?? existingByFingerprint.salaryPeriod
-      : existingByFingerprint.salaryPeriod ?? incomingSalaryPeriod;
-    const companyWebsite = isHigherPrioritySource
-      ? incomingCompanyWebsite ?? existingByFingerprint.companyWebsite
-      : existingByFingerprint.companyWebsite ?? incomingCompanyWebsite;
-    const companyLogoUrl = isHigherPrioritySource
-      ? incomingCompanyLogoUrl ?? existingByFingerprint.companyLogoUrl
-      : existingByFingerprint.companyLogoUrl ?? incomingCompanyLogoUrl;
-    const postedAt = isHigherPrioritySource
-      ? incomingPostedAt ?? existingByFingerprint.postedAt
-      : existingByFingerprint.postedAt ?? incomingPostedAt;
-
-    const relevanceScore = isHigherPrioritySource
-      ? params.extracted.relevanceScore
-      : Math.max(
-          existingByFingerprint.relevanceScore,
-          params.extracted.relevanceScore,
-        );
-    const roleCategory = isHigherPrioritySource
-      ? params.extracted.roleCategory
-      : existingByFingerprint.roleCategory;
-
-    const { freshnessScore, rankScore } = computeJobScores({
-      relevanceScore,
-      aiMentionSource: mergedAiMentionSource,
-      roleCategory,
-      aiTools: mergedAiTools,
-      salaryMin,
-      salaryMax,
-      referenceDate: postedAt ?? existingByFingerprint.firstSeenAt,
+    const patch = buildMergedJobPatch({
+      existing: existingByFingerprint,
+      incoming,
+      shouldPromotePrimaryFields:
+        params.source.priorityTier < existingByFingerprint.sourcePriority,
+      includeCanonicalUrl: true,
       now,
     });
-
-    const patch: Partial<NewStoredJobRecord> = {
-      companyWebsite,
-      companyLogoUrl,
-      aiTools: mergedAiTools,
-      aiMentionSource: mergedAiMentionSource,
-      salaryMin,
-      salaryMax,
-      salaryCurrency,
-      salaryPeriod,
-      postedAt,
-      relevanceScore,
-      freshnessScore,
-      rankScore,
-      lastSeenAt: now,
-      isActive: true,
-    };
-
-    if (isHigherPrioritySource) {
-      patch.canonicalUrl = canonicalUrl;
-      patch.contentHash = contentHash;
-      patch.sourceId = params.source.id;
-      patch.sourcePriority = params.source.priorityTier;
-      patch.title = params.listing.title;
-      patch.companyName = companyName;
-      patch.locationRaw =
-        incomingLocationRaw ?? existingByFingerprint.locationRaw;
-      patch.workMode = params.extracted.workMode;
-      patch.regionTags =
-        params.extracted.regionTags.length > 0
-          ? params.extracted.regionTags
-          : existingByFingerprint.regionTags;
-      patch.employmentType = params.extracted.employmentType;
-      patch.roleCategory = params.extracted.roleCategory;
-      patch.experienceLevel = params.extracted.experienceLevel;
-      patch.requirements =
-        params.extracted.requirements.length > 0
-          ? params.extracted.requirements
-          : existingByFingerprint.requirements;
-      patch.summary = params.extracted.summary;
-      patch.descriptionText = params.listing.descriptionText;
-    }
-
     await store.updateJobById(existingByFingerprint.id, patch);
     return "deduped";
   }
 
   const { freshnessScore, rankScore } = computeJobScores({
-    relevanceScore: params.extracted.relevanceScore,
-    aiMentionSource: params.extracted.aiMentionSource,
-    roleCategory: params.extracted.roleCategory,
-    aiTools: incomingAiTools,
-    salaryMin: incomingSalaryMin,
-    salaryMax: incomingSalaryMax,
-    referenceDate: incomingPostedAt ?? now,
+    relevanceScore: incoming.relevanceScore,
+    aiMentionSource: incoming.aiMentionSource,
+    roleCategory: incoming.roleCategory,
+    aiTools: incoming.aiTools,
+    salaryMin: incoming.salaryMin,
+    salaryMax: incoming.salaryMax,
+    referenceDate: incoming.postedAt ?? now,
     now,
   });
 
   await store.insertJob({
-    canonicalUrl,
-    fingerprint,
-    contentHash,
-    sourceId: params.source.id,
-    sourcePriority: params.source.priorityTier,
-    title: params.listing.title,
-    companyName,
-    companyWebsite: incomingCompanyWebsite,
-    companyLogoUrl: incomingCompanyLogoUrl,
-    locationRaw: incomingLocationRaw,
-    workMode: params.extracted.workMode,
-    regionTags: params.extracted.regionTags,
-    employmentType: params.extracted.employmentType,
-    roleCategory: params.extracted.roleCategory,
-    aiTools: incomingAiTools,
-    aiMentionSource: params.extracted.aiMentionSource,
-    experienceLevel: params.extracted.experienceLevel,
-    salaryMin: incomingSalaryMin,
-    salaryMax: incomingSalaryMax,
-    salaryCurrency: incomingSalaryCurrency,
-    salaryPeriod: incomingSalaryPeriod,
-    requirements: params.extracted.requirements,
-    summary: params.extracted.summary,
-    descriptionText: params.listing.descriptionText,
-    relevanceScore: params.extracted.relevanceScore,
+    canonicalUrl: incoming.canonicalUrl,
+    fingerprint: incoming.fingerprint,
+    contentHash: incoming.contentHash,
+    sourceId: incoming.sourceId,
+    sourcePriority: incoming.sourcePriority,
+    title: incoming.title,
+    companyName: incoming.companyName,
+    companyWebsite: incoming.companyWebsite,
+    companyLogoUrl: incoming.companyLogoUrl,
+    locationRaw: incoming.locationRaw,
+    workMode: incoming.workMode,
+    regionTags: incoming.regionTags,
+    employmentType: incoming.employmentType,
+    roleCategory: incoming.roleCategory,
+    aiTools: incoming.aiTools,
+    aiMentionSource: incoming.aiMentionSource,
+    experienceLevel: incoming.experienceLevel,
+    salaryMin: incoming.salaryMin,
+    salaryMax: incoming.salaryMax,
+    salaryCurrency: incoming.salaryCurrency,
+    salaryPeriod: incoming.salaryPeriod,
+    requirements: incoming.requirements,
+    summary: incoming.summary,
+    descriptionText: incoming.descriptionText,
+    relevanceScore: incoming.relevanceScore,
     freshnessScore,
     rankScore,
-    postedAt: incomingPostedAt,
+    postedAt: incoming.postedAt,
     firstSeenAt: now,
     lastSeenAt: now,
     isActive: true,
