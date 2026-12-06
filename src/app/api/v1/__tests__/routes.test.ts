@@ -228,6 +228,7 @@ describe("public /api/v1 REST endpoints", () => {
       ["hasSalary=yes", "invalid hasSalary boolean"],
       ["cursor=not-valid-base64!", "malformed cursor characters"],
       ["cursor=e30", "cursor JSON missing offset"],
+      ["cursor=eyJvZmZzZXQiOjFlMjV9", "cursor offset exceeding max"],
     ])("returns 400 for %s (%s)", async (query) => {
       const request = new NextRequest(`http://localhost:3000/api/v1/jobs?${query}`);
       const response = await getJobs(request);

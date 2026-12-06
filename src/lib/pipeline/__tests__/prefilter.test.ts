@@ -35,6 +35,17 @@ describe("htmlToCleanText", () => {
 
     expect(text).toBe("Edit reels using CapCut and ElevenLabs.");
   });
+
+  it("strips NUL bytes from HTML and double-encoded HTML text", () => {
+    const html = "<p>Hello\u0000 World!</p>";
+    const text = htmlToCleanText(html);
+
+    expect(text).not.toContain("\u0000");
+    expect(text).toBe("Hello World!");
+
+    const doubleEncoded = "&lt;p&gt;Clean\u0000 Text&lt;/p&gt;";
+    expect(htmlToCleanText(doubleEncoded)).toBe("Clean Text");
+  });
 });
 
 describe("prefilterListing", () => {
@@ -118,5 +129,30 @@ describe("prefilterListing", () => {
 
     expect(backend.keep).toBe(false);
     expect(nurse.keep).toBe(false);
+  });
+
+  it("requires a model or studio qualifier for Flux so generic prose like 'in flux' does not pass", () => {
+    const prose = prefilterListing({
+      title: "Operations Manager",
+      descriptionText:
+        "Join our fast-moving team where market priorities are constantly in flux.",
+    });
+    expect(prose.keep).toBe(false);
+
+    for (const phrase of [
+      "Flux.1",
+      "Flux Pro",
+      "Flux Dev",
+      "Flux Schnell",
+      "Flux LoRA",
+      "Black Forest Labs",
+    ]) {
+      const matched = prefilterListing({
+        title: "AI Creative Technologist",
+        descriptionText: `Build brand imagery pipelines with ${phrase}.`,
+      });
+      expect(matched.keep).toBe(true);
+      expect(matched.matchedSignals).toContain("flux");
+    }
   });
 });

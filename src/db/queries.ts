@@ -12,6 +12,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { getDb, type Database } from "./index";
+import { normalizeAiToolName } from "@/lib/pipeline/ai-tools";
 import {
   jobs,
   type AiMentionSource,
@@ -179,6 +180,7 @@ const POSTED_WITHIN_MS: Record<PostedWithin, number> = {
 
 export const DEFAULT_PAGE_LIMIT = 20;
 export const MAX_PAGE_LIMIT = 50;
+export const MAX_CURSOR_OFFSET = 100_000;
 
 export function toPublicJobSummary(row: PublicJobSummaryRow): PublicJobSummary {
   const hasSalary = row.salaryMin !== null || row.salaryMax !== null;
@@ -249,7 +251,8 @@ export function decodeCursor(cursor?: string): number {
     if (
       typeof parsed.offset === "number" &&
       Number.isInteger(parsed.offset) &&
-      parsed.offset >= 0
+      parsed.offset >= 0 &&
+      parsed.offset <= MAX_CURSOR_OFFSET
     ) {
       return parsed.offset;
     }
@@ -306,7 +309,7 @@ export function buildJobFilterConditions(
     conditions.push(eq(jobs.aiMentionSource, "description_only"));
   }
 
-  const aiTool = params.aiTool?.trim();
+  const aiTool = params.aiTool ? normalizeAiToolName(params.aiTool) : null;
   if (aiTool) {
     conditions.push(arrayContains(jobs.aiTools, [aiTool]));
   }

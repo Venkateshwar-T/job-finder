@@ -70,6 +70,11 @@ export const jobicyConnector: SourceConnector = {
     });
 
     const trimmed = body.trim();
+    if (/^<(?:!doctype\s+html|html)\b/i.test(trimmed)) {
+      throw new Error(
+        `Jobicy returned an HTML response (likely a WAF or challenge page) instead of JSON/RSS for "${source.name}"`,
+      );
+    }
     if (trimmed.startsWith("<")) {
       return parseRssOrAtomXml(trimmed, {
         source,

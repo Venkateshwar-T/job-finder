@@ -29,7 +29,7 @@ const GENERIC_CAREERS_ROOTS = new Set([
 ]);
 
 const LOCALE_CAREERS_ROOT_REGEX =
-  /^\/[a-z]{2}(?:-[a-z]{2})?(?:\/(?:careers?|jobs?|openings|positions|opportunities|join(?:-us)?|work-with-us))?$/i;
+  /^\/[a-z]{2}(?:-[a-z]{2})?(?:\/(?:careers?|jobs?|openings|positions|opportunities|join(?:-us)?|work-with-us|talent|hiring))?$/i;
 
 const ATS_BOARD_HOSTS = new Set([
   "boards.greenhouse.io",
@@ -152,7 +152,7 @@ function isGenericCareersRedirect(
   if (
     ATS_BOARD_HOSTS.has(final.hostname.toLowerCase()) &&
     finalSegments.length <= 1 &&
-    origSegments.length >= 2
+    (origSegments.length >= 2 || origHasJobParam)
   ) {
     return true;
   }

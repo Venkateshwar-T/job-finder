@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import {
+  MAX_CURSOR_OFFSET,
   MAX_PAGE_LIMIT,
   queryPublicJobs,
   type PublicJobsQueryParams,
@@ -52,7 +53,7 @@ const LimitParamSchema = z
 
 const CursorPayloadSchema = z
   .object({
-    offset: z.number().int().min(0),
+    offset: z.number().int().min(0).max(MAX_CURSOR_OFFSET),
   })
   .strict();
 

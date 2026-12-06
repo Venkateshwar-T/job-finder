@@ -157,7 +157,7 @@ describe("source connectors", () => {
   });
 
   it("parses Ashby job board JSON", async () => {
-    mockFetchOnce({
+    const fetchMock = mockFetchOnce({
       jobs: [
         {
           id: "ashby-1",
@@ -176,6 +176,10 @@ describe("source connectors", () => {
       makeSource("ashby", { boardName: "elevenlabs", companyName: "ElevenLabs" }),
     );
 
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.ashbyhq.com/posting-api/job-board/elevenlabs?includeCompensation=true",
+      expect.any(Object),
+    );
     expect(listings).toHaveLength(1);
     expect(listings[0]).toMatchObject({
       externalId: "ashby-1",
@@ -379,6 +383,28 @@ describe("source connectors", () => {
       workModeHint: "remote",
     });
     expect(rssListings[0].descriptionText).toContain("Sora and Descript");
+
+    mockFetchOnce(
+      "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>Cloudflare WAF</body></html>",
+      { status: 200, contentType: "text/html" },
+    );
+
+    await expect(
+      getConnector("jobicy").fetchListings(
+        makeSource("jobicy", { tag: "video" }, "Jobicy Video"),
+      ),
+    ).rejects.toThrow(/HTML/i);
+
+    mockFetchOnce("<html><body>Access Denied</body></html>", {
+      status: 200,
+      contentType: "text/html",
+    });
+
+    await expect(
+      getConnector("jobicy").fetchListings(
+        makeSource("jobicy", { tag: "video" }, "Jobicy Video"),
+      ),
+    ).rejects.toThrow(/HTML/i);
   });
 
   it("parses both generic RSS 2.0 and Atom 1.0 feeds with relative links", async () => {

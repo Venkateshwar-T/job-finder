@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { computeContentHash, computeFingerprint } from "../canonicalize";
 import {
+  createDrizzleIngestionStore,
   runIngestionPipeline,
   upsertExtractedJob,
   type IngestionStore,
@@ -140,10 +142,10 @@ function createInMemoryStore(seed: {
         .filter(
           (j) =>
             j.fingerprint === fingerprint &&
+            j.isActive &&
             j.lastSeenAt.getTime() >= since.getTime(),
         )
         .sort((a, b) => {
-          if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
           if (a.sourcePriority !== b.sourcePriority) {
             return a.sourcePriority - b.sourcePriority;
           }
@@ -479,6 +481,90 @@ describe("upsertExtractedJob", () => {
 
     expect(outcome).toBe("inserted");
     expect(jobs).toHaveLength(2);
+  });
+
+  it("ignores inactive jobs when matching by fingerprint within 45 days and filters isActive = true in Drizzle store", async () => {
+    const now = new Date("2026-12-06T12:00:00Z");
+    const fiveDaysAgo = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
+    const fingerprint = computeFingerprint("Acme", "Video Editor", "remote");
+
+    const { store, jobs } = createInMemoryStore({
+      jobs: [
+        {
+          id: "job-inactive-recent",
+          canonicalUrl: "https://remoteok.com/l/dead",
+          fingerprint,
+          contentHash: "old-hash",
+          sourceId: "source-remoteok",
+          sourcePriority: 3,
+          title: "Video Editor",
+          companyName: "Acme",
+          companyWebsite: null,
+          companyLogoUrl: null,
+          locationRaw: "Remote",
+          workMode: "remote",
+          regionTags: [],
+          employmentType: "full_time",
+          roleCategory: "video_editor",
+          aiTools: [],
+          aiMentionSource: "none",
+          experienceLevel: "mid",
+          salaryMin: null,
+          salaryMax: null,
+          salaryCurrency: null,
+          salaryPeriod: null,
+          requirements: [],
+          summary: "Expired posting.",
+          descriptionText: "Expired posting.",
+          relevanceScore: 80,
+          freshnessScore: 50,
+          rankScore: 60,
+          postedAt: fiveDaysAgo,
+          firstSeenAt: fiveDaysAgo,
+          lastSeenAt: fiveDaysAgo,
+          isActive: false,
+        },
+      ],
+    });
+
+    const outcome = await upsertExtractedJob({
+      store,
+      source: { id: "source-gh", priorityTier: 1 },
+      listing: {
+        title: "Video Editor",
+        companyName: "Acme",
+        applyUrl: "https://boards.greenhouse.io/acme/jobs/999",
+        descriptionText: "Fresh posting using Runway.",
+        postedAt: now,
+      },
+      extracted: makeExtracted({ companyName: "Acme" }),
+      now,
+    });
+
+    expect(outcome).toBe("inserted");
+    expect(jobs).toHaveLength(2);
+
+    // Verify Drizzle store query enforces isActive = true
+    let capturedWhere: unknown;
+    const mockDb = {
+      select: () => ({
+        from: () => ({
+          where: (cond: unknown) => {
+            capturedWhere = cond;
+            return {
+              orderBy: () => ({
+                limit: async () => [],
+              }),
+            };
+          },
+        }),
+      }),
+    };
+    const drizzleStore = createDrizzleIngestionStore(mockDb as never);
+    await drizzleStore.findRecentJobByFingerprint(fingerprint, fiveDaysAgo);
+    const compiled = new PgDialect().sqlToQuery(capturedWhere as never);
+    expect(compiled.sql).toContain('"jobs"."is_active" = $');
+    expect(compiled.params).toContain(true);
   });
 
   it("preserves Tier-1 ATS metadata on canonicalUrl match when a lower-priority Tier-3 aggregator ingests the same URL", async () => {
@@ -865,6 +951,222 @@ describe("runIngestionPipeline", () => {
     expect(runs[0].errors).toEqual([
       { sourceId: "pipeline", message: "Database connection lost" },
     ]);
+  });
+
+  it("deduplicates duplicate canonicalUrls within a single feed before extraction", async () => {
+    const now = new Date("2026-12-06T12:00:00Z");
+    const { store, jobs } = createInMemoryStore({
+      sources: [makeSource({ id: "src-gh", connectorType: "greenhouse" })],
+    });
+
+    const extractSpy = vi.fn(async () => makeExtracted({ companyName: "Acme" }));
+    const summary = await runIngestionPipeline({
+      trigger: "cli",
+      store,
+      extractJob: extractSpy,
+      getConnectorFn: () => ({
+        type: "greenhouse",
+        fetchListings: async () => [
+          {
+            title: "AI Video Editor",
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/101?utm_source=feed1",
+            descriptionText: "Edit video with Runway and After Effects.",
+            postedAt: now,
+          },
+          {
+            title: "AI Video Editor",
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/101?utm_source=feed2",
+            descriptionText: "Edit video with Runway and After Effects.",
+            postedAt: now,
+          },
+        ],
+      }),
+      now,
+    });
+
+    expect(extractSpy).toHaveBeenCalledTimes(1);
+    expect(summary.llmExtracted).toBe(1);
+    expect(summary.newInserted).toBe(1);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it("increments expiredMarked when an existing active job is deactivated by isRelevantCreativeRole: false", async () => {
+    const now = new Date("2026-12-06T12:00:00Z");
+    const earlier = new Date("2026-12-01T12:00:00Z");
+    const canonicalUrl = "https://boards.greenhouse.io/acme/jobs/reclassified";
+
+    const { store, jobs, runs } = createInMemoryStore({
+      sources: [makeSource({ id: "src-gh", connectorType: "greenhouse" })],
+      jobs: [
+        {
+          id: "job-active-1",
+          canonicalUrl,
+          fingerprint: computeFingerprint("Acme", "Video Editor", "remote"),
+          contentHash: "old-content-hash",
+          sourceId: "src-gh",
+          sourcePriority: 1,
+          title: "Video Editor",
+          companyName: "Acme",
+          companyWebsite: null,
+          companyLogoUrl: null,
+          locationRaw: "Remote",
+          workMode: "remote",
+          regionTags: [],
+          employmentType: "full_time",
+          roleCategory: "video_editor",
+          aiTools: [],
+          aiMentionSource: "none",
+          experienceLevel: "mid",
+          salaryMin: null,
+          salaryMax: null,
+          salaryCurrency: null,
+          salaryPeriod: null,
+          requirements: [],
+          summary: "Old summary.",
+          descriptionText: "Old description.",
+          relevanceScore: 80,
+          freshnessScore: 80,
+          rankScore: 80,
+          postedAt: earlier,
+          firstSeenAt: earlier,
+          lastSeenAt: earlier,
+          isActive: true,
+        },
+      ],
+    });
+
+    const summary = await runIngestionPipeline({
+      trigger: "cli",
+      store,
+      extractJob: async () =>
+        makeExtracted({
+          isRelevantCreativeRole: false,
+          relevanceScore: 10,
+        }),
+      getConnectorFn: () => ({
+        type: "greenhouse",
+        fetchListings: async () => [
+          {
+            title: "Video Editor Liaison (Sales Operations)",
+            companyName: "Acme",
+            applyUrl: canonicalUrl,
+            descriptionText: "Manage B2B sales contracts with creative agencies.",
+          },
+        ],
+      }),
+      now,
+    });
+
+    expect(summary.expiredMarked).toBe(1);
+    expect(runs[0].expiredMarked).toBe(1);
+    expect(jobs[0].isActive).toBe(false);
+    expect(jobs[0].lastSeenAt).toEqual(now);
+  });
+
+  it("isolates per-listing DB errors in both hash-cache and extraction paths without failing the whole source", async () => {
+    const now = new Date("2026-12-06T12:00:00Z");
+    const earlier = new Date("2026-12-01T12:00:00Z");
+    const cachedTitle = "Cached Video Editor";
+    const cachedDesc = "Use Premiere Pro and Runway.";
+    const cachedHash = computeContentHash(cachedTitle, cachedDesc);
+
+    const { store, sources, jobs } = createInMemoryStore({
+      sources: [makeSource({ id: "src-gh", connectorType: "greenhouse" })],
+      jobs: [
+        {
+          id: "job-cached-fail",
+          canonicalUrl: "https://boards.greenhouse.io/acme/jobs/cached-fail",
+          fingerprint: computeFingerprint("Acme", cachedTitle, "remote"),
+          contentHash: cachedHash,
+          sourceId: "src-gh",
+          sourcePriority: 1,
+          title: cachedTitle,
+          companyName: "Acme",
+          companyWebsite: null,
+          companyLogoUrl: null,
+          locationRaw: "Remote",
+          workMode: "remote",
+          regionTags: [],
+          employmentType: "full_time",
+          roleCategory: "video_editor",
+          aiTools: ["Runway"],
+          aiMentionSource: "description_only",
+          experienceLevel: "mid",
+          salaryMin: null,
+          salaryMax: null,
+          salaryCurrency: null,
+          salaryPeriod: null,
+          requirements: [],
+          summary: "Cached summary.",
+          descriptionText: cachedDesc,
+          relevanceScore: 88,
+          freshnessScore: 80,
+          rankScore: 84,
+          postedAt: earlier,
+          firstSeenAt: earlier,
+          lastSeenAt: earlier,
+          isActive: true,
+        },
+      ],
+    });
+
+    const originalUpdate = store.updateJobById.bind(store);
+    store.updateJobById = async (id, patch) => {
+      if (id === "job-cached-fail") {
+        throw new Error("DB write failed for cached listing");
+      }
+      return originalUpdate(id, patch);
+    };
+
+    const originalInsert = store.insertJob.bind(store);
+    store.insertJob = async (input) => {
+      if (input.canonicalUrl.endsWith("/insert-fail")) {
+        throw new Error("DB insert failed for listing");
+      }
+      return originalInsert(input);
+    };
+
+    const summary = await runIngestionPipeline({
+      trigger: "cli",
+      store,
+      extractJob: async (listing) =>
+        makeExtracted({ companyName: listing.companyName }),
+      getConnectorFn: () => ({
+        type: "greenhouse",
+        fetchListings: async () => [
+          {
+            title: cachedTitle,
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/cached-fail",
+            descriptionText: cachedDesc,
+          },
+          {
+            title: "AI Video Editor (Fails Insert)",
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/insert-fail",
+            descriptionText: "Edit video with Runway.",
+          },
+          {
+            title: "AI Video Editor (Succeeds)",
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/succeeds",
+            descriptionText: "Edit video with Runway and Kling.",
+          },
+        ],
+      }),
+      now,
+    });
+
+    expect(summary.newInserted).toBe(1);
+    expect(summary.errors).toEqual([
+      { sourceId: "src-gh", message: "DB write failed for cached listing" },
+      { sourceId: "src-gh", message: "DB insert failed for listing" },
+    ]);
+    expect(sources[0].lastStatus).toBe("ok");
+    expect(sources[0].consecutiveFailures).toBe(0);
+    expect(jobs.some((j) => j.canonicalUrl.endsWith("/succeeds"))).toBe(true);
   });
 });
 

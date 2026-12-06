@@ -39,7 +39,11 @@ const AI_CREATIVE_TOOL_RULES: SignalRule[] = [
   { label: "midjourney", pattern: /\bmidjourney\b/i },
   { label: "comfyui", pattern: /\bcomfy\s*ui\b/i },
   { label: "stable diffusion", pattern: /\b(?:stable\s+diffusion|sdxl)\b/i },
-  { label: "flux", pattern: /\bflux(?:\.1|\s+(?:pro|dev|schnell|lora))?\b/i },
+  {
+    label: "flux",
+    pattern:
+      /\b(?:flux(?:\.1|\s+(?:pro|dev|schnell|lora))|black\s+forest\s+labs)\b/i,
+  },
   { label: "elevenlabs", pattern: /\beleven\s*labs\b/i },
   { label: "descript", pattern: /\bdescript\b/i },
   { label: "adobe firefly", pattern: /\b(?:adobe\s+)?firefly\b/i },
@@ -75,6 +79,7 @@ function stripHtmlOnce(html: string): string {
 
   const rawText = $("body").length > 0 ? $("body").text() : $.root().text();
   return rawText
+    .replace(/\u0000/g, "")
     .replace(/\r\n?/g, "\n")
     .replace(/\u00a0/g, " ")
     .split("\n")
@@ -92,7 +97,7 @@ export function htmlToCleanText(html: string): string {
     return "";
   }
 
-  let text = stripHtmlOnce(html);
+  let text = stripHtmlOnce(html.replace(/\u0000/g, ""));
 
   if (/&lt;/i.test(html) && /<\/?[a-z][a-z0-9]*(?:\s[^>]*)?>/i.test(text)) {
     text = stripHtmlOnce(text);

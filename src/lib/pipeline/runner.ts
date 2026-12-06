@@ -358,14 +358,11 @@ export function createDrizzleIngestionStore(
         .where(
           and(
             eq(jobs.fingerprint, fingerprint),
+            eq(jobs.isActive, true),
             gte(jobs.lastSeenAt, since),
           ),
         )
-        .orderBy(
-          desc(jobs.isActive),
-          asc(jobs.sourcePriority),
-          desc(jobs.lastSeenAt),
-        )
+        .orderBy(asc(jobs.sourcePriority), desc(jobs.lastSeenAt))
         .limit(1);
       return rows[0] ? toStoredJobRecord(rows[0]) : null;
     },
@@ -822,7 +819,7 @@ export async function runIngestionPipeline(
   let deduped = 0;
   let newInserted = 0;
   let updated = 0;
-  const expiredMarked = 0;
+  let expiredMarked = 0;
   const errors: IngestionRunError[] = [];
 
   try {
@@ -837,39 +834,50 @@ export async function runIngestionPipeline(
         rawFetched += listings.length;
 
         const candidates: CandidateForExtraction[] = [];
+        const seenCanonicalUrls = new Set<string>();
 
         for (const listing of listings) {
           const canonicalUrl = canonicalizeUrl(listing.applyUrl);
-          if (!canonicalUrl) {
+          if (!canonicalUrl || seenCanonicalUrls.has(canonicalUrl)) {
             continue;
           }
+          seenCanonicalUrls.add(canonicalUrl);
 
           const contentHash = computeContentHash(
             listing.title,
             listing.descriptionText,
           );
-          const existingByUrl = await store.findJobByCanonicalUrl(canonicalUrl);
 
-          if (existingByUrl && existingByUrl.contentHash === contentHash) {
-            const { freshnessScore, rankScore } = computeJobScores({
-              relevanceScore: existingByUrl.relevanceScore,
-              aiMentionSource: existingByUrl.aiMentionSource,
-              roleCategory: existingByUrl.roleCategory,
-              aiTools: existingByUrl.aiTools,
-              salaryMin: existingByUrl.salaryMin,
-              salaryMax: existingByUrl.salaryMax,
-              referenceDate:
-                existingByUrl.postedAt ?? existingByUrl.firstSeenAt,
-              now,
-            });
+          let existingByUrl: StoredJobRecord | null;
+          try {
+            existingByUrl = await store.findJobByCanonicalUrl(canonicalUrl);
 
-            await store.updateJobById(existingByUrl.id, {
-              lastSeenAt: now,
-              isActive: true,
-              freshnessScore,
-              rankScore,
-            });
-            deduped += 1;
+            if (existingByUrl && existingByUrl.contentHash === contentHash) {
+              const { freshnessScore, rankScore } = computeJobScores({
+                relevanceScore: existingByUrl.relevanceScore,
+                aiMentionSource: existingByUrl.aiMentionSource,
+                roleCategory: existingByUrl.roleCategory,
+                aiTools: existingByUrl.aiTools,
+                salaryMin: existingByUrl.salaryMin,
+                salaryMax: existingByUrl.salaryMax,
+                referenceDate:
+                  existingByUrl.postedAt ?? existingByUrl.firstSeenAt,
+                now,
+              });
+
+              await store.updateJobById(existingByUrl.id, {
+                lastSeenAt: now,
+                isActive: true,
+                freshnessScore,
+                rankScore,
+              });
+              deduped += 1;
+              continue;
+            }
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            errors.push({ sourceId: source.id, message });
             continue;
           }
 
@@ -918,30 +926,43 @@ export async function runIngestionPipeline(
 
           if (!item.extracted.isRelevantCreativeRole) {
             if (item.candidate.existingByUrl?.isActive) {
-              await store.updateJobById(item.candidate.existingByUrl.id, {
-                isActive: false,
-                lastSeenAt: now,
-              });
+              try {
+                await store.updateJobById(item.candidate.existingByUrl.id, {
+                  isActive: false,
+                  lastSeenAt: now,
+                });
+                expiredMarked += 1;
+              } catch (error) {
+                const message =
+                  error instanceof Error ? error.message : String(error);
+                errors.push({ sourceId: source.id, message });
+              }
             }
             continue;
           }
 
-          const outcome = await upsertExtractedJob({
-            store,
-            source,
-            listing: item.candidate.listing,
-            extracted: item.extracted,
-            canonicalUrl: item.candidate.canonicalUrl,
-            contentHash: item.candidate.contentHash,
-            now,
-          });
+          try {
+            const outcome = await upsertExtractedJob({
+              store,
+              source,
+              listing: item.candidate.listing,
+              extracted: item.extracted,
+              canonicalUrl: item.candidate.canonicalUrl,
+              contentHash: item.candidate.contentHash,
+              now,
+            });
 
-          if (outcome === "inserted") {
-            newInserted += 1;
-          } else if (outcome === "deduped") {
-            deduped += 1;
-          } else {
-            updated += 1;
+            if (outcome === "inserted") {
+              newInserted += 1;
+            } else if (outcome === "deduped") {
+              deduped += 1;
+            } else {
+              updated += 1;
+            }
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            errors.push({ sourceId: source.id, message });
           }
         }
 

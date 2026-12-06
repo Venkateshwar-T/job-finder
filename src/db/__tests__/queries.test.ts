@@ -193,6 +193,17 @@ describe("buildJobFilterConditions", () => {
     });
     expect(csvCompiled.params).toEqual([true, "ai_video_editor", "video_editor"]);
   });
+
+  it("normalizes aiTool filter values canonically and case-insensitively", () => {
+    const lowerRunway = compileConditions({ aiTool: "runway" });
+    expect(lowerRunway.params).toContain('{"Runway"}');
+
+    const aliasComfy = compileConditions({ aiTool: "comfy ui" });
+    expect(aliasComfy.params).toContain('{"ComfyUI"}');
+
+    const blankTool = compileConditions({ aiTool: "   " });
+    expect(blankTool.sql).not.toContain("ai_tools");
+  });
 });
 
 describe("buildJobOrderBy and pagination helpers", () => {
@@ -207,9 +218,12 @@ describe("buildJobOrderBy and pagination helpers", () => {
     expect(salarySql[0]).toBe('"jobs"."salary_max" desc nulls last');
   });
 
-  it("encodes/decodes cursor safely and clamps limit", () => {
+  it("encodes/decodes cursor safely, bounds offset to 100_000, and clamps limit", () => {
     const token = encodeCursor(20);
     expect(decodeCursor(token)).toBe(20);
+    expect(decodeCursor(encodeCursor(100_000))).toBe(100_000);
+    expect(decodeCursor(encodeCursor(100_001))).toBe(0);
+    expect(decodeCursor("eyJvZmZzZXQiOjFlMjV9")).toBe(0);
     expect(decodeCursor("not-valid-base64!")).toBe(0);
     expect(decodeCursor(undefined)).toBe(0);
 

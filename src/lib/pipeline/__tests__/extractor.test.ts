@@ -1,3 +1,4 @@
+import { Type, type Schema } from "@google/genai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RawJobListing } from "../types";
 import {
@@ -342,5 +343,76 @@ describe("extractJobWithGemini", () => {
       retryDelayMs: 0,
     });
     expect(lowResult.relevanceScore).toBe(0);
+  });
+
+  it("uses Type.INTEGER for salary fields, rounds decimal salaries, drops <= 0, and swaps inverted bounds", async () => {
+    const mockClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(
+        makeValidPayload({
+          salaryMin: 120000.6,
+          salaryMax: 90000.4,
+        }),
+      ),
+    }));
+
+    const swappedResult = await extractJobWithGemini(makeListing(), {
+      client: mockClient,
+      retryDelayMs: 0,
+    });
+
+    const schemaProps = (
+      mockClient.mock.calls[0][0].config.responseSchema as Schema | undefined
+    )?.properties;
+    expect(schemaProps?.salaryMin?.type).toBe(Type.INTEGER);
+    expect(schemaProps?.salaryMax?.type).toBe(Type.INTEGER);
+
+    expect(swappedResult.salaryMin).toBe(90000);
+    expect(swappedResult.salaryMax).toBe(120001);
+
+    const zeroNegClient = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(
+        makeValidPayload({
+          salaryMin: 0,
+          salaryMax: -500,
+        }),
+      ),
+    }));
+    const zeroNegResult = await extractJobWithGemini(makeListing(), {
+      client: zeroNegClient,
+      retryDelayMs: 0,
+    });
+    expect(zeroNegResult.salaryMin).toBeNull();
+    expect(zeroNegResult.salaryMax).toBeNull();
+  });
+
+  it("only suppresses retries for anchored HTTP/status 4xx messages, not stray numbers like Job 404", async () => {
+    let attempts = 0;
+    const strayNumberTransientClient = vi.fn<GeminiGenerateFn>(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error("Request timeout while extracting Job 404");
+      }
+      return { text: JSON.stringify(makeValidPayload()) };
+    });
+
+    const retriedResult = await extractJobWithGemini(makeListing(), {
+      client: strayNumberTransientClient,
+      maxRetries: 2,
+      retryDelayMs: 0,
+    });
+    expect(strayNumberTransientClient).toHaveBeenCalledTimes(2);
+    expect(retriedResult.companyName).toBe("Studio Frame");
+
+    const anchoredClient = vi.fn<GeminiGenerateFn>(async () => {
+      throw new Error("status: 403 Forbidden");
+    });
+    await expect(
+      extractJobWithGemini(makeListing(), {
+        client: anchoredClient,
+        maxRetries: 2,
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/non-retryable error/i);
+    expect(anchoredClient).toHaveBeenCalledTimes(1);
   });
 });

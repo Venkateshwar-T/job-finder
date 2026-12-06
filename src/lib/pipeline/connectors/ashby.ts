@@ -53,7 +53,7 @@ export const ashbyConnector: SourceConnector = {
       throw new Error(`Ashby source "${source.name}" requires config.boardName`);
     }
 
-    const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(boardName)}`;
+    const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(boardName)}?includeCompensation=true`;
     const data = await fetchJson<AshbyResponse>(url);
     const jobs = Array.isArray(data.jobs) ? data.jobs : [];
     const fallbackCompany = resolveSourceCompanyName(source);

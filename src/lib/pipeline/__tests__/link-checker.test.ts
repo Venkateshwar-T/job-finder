@@ -149,6 +149,39 @@ describe("checkJobUrlStatus", () => {
         atsRootFetch,
       ),
     ).resolves.toEqual({ active: false, reason: "generic_careers_redirect" });
+
+    const singleSegmentGhJidFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      makeResponse(null, {
+        status: 200,
+        url: "https://boards.greenhouse.io/acme",
+      }),
+    );
+    await expect(
+      checkJobUrlStatus(
+        "https://boards.greenhouse.io/acme?gh_jid=123",
+        singleSegmentGhJidFetch,
+      ),
+    ).resolves.toEqual({ active: false, reason: "generic_careers_redirect" });
+
+    const localeTalentFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      makeResponse(null, {
+        status: 200,
+        url: "https://company.com/en/talent",
+      }),
+    );
+    await expect(
+      checkJobUrlStatus("https://company.com/en/talent/video-editor", localeTalentFetch),
+    ).resolves.toEqual({ active: false, reason: "generic_careers_redirect" });
+
+    const localeHiringFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      makeResponse(null, {
+        status: 200,
+        url: "https://company.com/fr-fr/hiring",
+      }),
+    );
+    await expect(
+      checkJobUrlStatus("https://company.com/fr-fr/hiring/video-editor", localeHiringFetch),
+    ).resolves.toEqual({ active: false, reason: "generic_careers_redirect" });
   });
 
   it("uses fetchWithTimeout with descriptive User-Agent when fetchFn is omitted", async () => {
