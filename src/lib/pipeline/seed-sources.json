@@ -1,0 +1,180 @@
+[
+  {
+    "name": "Runway",
+    "connectorType": "ashby",
+    "priorityTier": 1,
+    "config": {
+      "boardName": "runway",
+      "companyName": "Runway",
+      "companyWebsite": "https://runwayml.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "ElevenLabs",
+    "connectorType": "ashby",
+    "priorityTier": 1,
+    "config": {
+      "boardName": "elevenlabs",
+      "companyName": "ElevenLabs",
+      "companyWebsite": "https://elevenlabs.io"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Synthesia",
+    "connectorType": "ashby",
+    "priorityTier": 1,
+    "config": {
+      "boardName": "synthesia",
+      "companyName": "Synthesia",
+      "companyWebsite": "https://www.synthesia.io"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Pika",
+    "connectorType": "ashby",
+    "priorityTier": 1,
+    "config": {
+      "boardName": "pika",
+      "companyName": "Pika",
+      "companyWebsite": "https://pika.art"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Krea",
+    "connectorType": "ashby",
+    "priorityTier": 1,
+    "config": {
+      "boardName": "krea",
+      "companyName": "Krea",
+      "companyWebsite": "https://www.krea.ai"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Midjourney",
+    "connectorType": "ashby",
+    "priorityTier": 1,
+    "config": {
+      "boardName": "midjourney",
+      "companyName": "Midjourney",
+      "companyWebsite": "https://www.midjourney.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Descript",
+    "connectorType": "greenhouse",
+    "priorityTier": 1,
+    "config": {
+      "boardToken": "descript",
+      "companyName": "Descript",
+      "companyWebsite": "https://www.descript.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "HeyGen",
+    "connectorType": "greenhouse",
+    "priorityTier": 1,
+    "config": {
+      "boardToken": "heygen",
+      "companyName": "HeyGen",
+      "companyWebsite": "https://www.heygen.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Figma",
+    "connectorType": "greenhouse",
+    "priorityTier": 1,
+    "config": {
+      "boardToken": "figma",
+      "companyName": "Figma",
+      "companyWebsite": "https://www.figma.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Kapwing",
+    "connectorType": "lever",
+    "priorityTier": 1,
+    "config": {
+      "company": "kapwing",
+      "companyName": "Kapwing",
+      "companyWebsite": "https://www.kapwing.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Spotify",
+    "connectorType": "lever",
+    "priorityTier": 1,
+    "config": {
+      "company": "spotify",
+      "companyName": "Spotify",
+      "companyWebsite": "https://www.spotify.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "RemoteOK",
+    "connectorType": "remoteok",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://remoteok.com/api"
+    },
+    "isActive": true
+  },
+  {
+    "name": "We Work Remotely - Design",
+    "connectorType": "weworkremotely",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://weworkremotely.com/categories/remote-design-jobs.rss"
+    },
+    "isActive": true
+  },
+  {
+    "name": "We Work Remotely - Sales & Marketing",
+    "connectorType": "weworkremotely",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Remotive - Design",
+    "connectorType": "remotive",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://remotive.com/api/remote-jobs",
+      "category": "design"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Remotive - Marketing",
+    "connectorType": "remotive",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://remotive.com/api/remote-jobs",
+      "category": "marketing"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "count": 50
+    },
+    "isActive": true
+  }
+]
