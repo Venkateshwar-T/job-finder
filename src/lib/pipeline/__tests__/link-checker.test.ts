@@ -227,22 +227,62 @@ interface MockJobRow {
   lastVerifiedAt: Date | null;
 }
 
+function extractTargetedRowIds(
+  condition: unknown,
+  knownIds: Set<string>,
+): string[] {
+  const found = new Set<string>();
+  const visited = new Set<unknown>();
+
+  function walk(node: unknown): void {
+    if (node === null || node === undefined || visited.has(node)) {
+      return;
+    }
+    if (typeof node === "string") {
+      if (knownIds.has(node)) {
+        found.add(node);
+      }
+      return;
+    }
+    if (typeof node !== "object") {
+      return;
+    }
+    visited.add(node);
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        walk(item);
+      }
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "table" || key === "schema") {
+        continue;
+      }
+      walk(value);
+    }
+  }
+
+  walk(condition);
+  return [...found];
+}
+
 function createMockDb(initialRows: MockJobRow[]) {
   const rows = initialRows.map((row) => ({ ...row }));
+  const knownIds = new Set(rows.map((row) => row.id));
   const updateCalls: Array<{
     set: Record<string, unknown>;
+    ids: string[];
     kind: "stale_expiry" | "verified_healthy" | "verified_dead";
   }> = [];
 
   const mockDb = {
     update: vi.fn(() => ({
       set: vi.fn((values: Record<string, unknown>) => ({
-        where: vi.fn((_condition: unknown) => {
+        where: vi.fn((condition: unknown) => {
           const isStaleExpiry =
             values.isActive === false && values.lastVerifiedAt === undefined;
 
           if (isStaleExpiry) {
-            updateCalls.push({ set: values, kind: "stale_expiry" });
             return {
               returning: vi.fn(async () => {
                 // Simulate SQL: isActive = true AND firstSeenAt < now - 35d AND lastSeenAt < now - 7d
@@ -260,15 +300,41 @@ function createMockDb(initialRows: MockJobRow[]) {
                     expired.push({ id: row.id });
                   }
                 }
+                updateCalls.push({
+                  set: values,
+                  ids: expired.map((item) => item.id),
+                  kind: "stale_expiry",
+                });
                 return expired;
               }),
             };
           }
 
+          const targetedIds = extractTargetedRowIds(condition, knownIds);
+          for (const row of rows) {
+            if (!targetedIds.includes(row.id)) {
+              continue;
+            }
+            if (values.isActive === false) {
+              row.isActive = false;
+            }
+            if (values.lastVerifiedAt instanceof Date) {
+              row.lastVerifiedAt = values.lastVerifiedAt;
+            }
+          }
+
           if (values.isActive === false) {
-            updateCalls.push({ set: values, kind: "verified_dead" });
+            updateCalls.push({
+              set: values,
+              ids: targetedIds,
+              kind: "verified_dead",
+            });
           } else {
-            updateCalls.push({ set: values, kind: "verified_healthy" });
+            updateCalls.push({
+              set: values,
+              ids: targetedIds,
+              kind: "verified_healthy",
+            });
           }
 
           return Promise.resolve([]);
@@ -289,6 +355,18 @@ function createMockDb(initialRows: MockJobRow[]) {
                     (row.lastVerifiedAt === null ||
                       row.lastVerifiedAt.getTime() < staleCutoff),
                 )
+                .sort((a, b) => {
+                  if (a.lastVerifiedAt === null && b.lastVerifiedAt === null) {
+                    return 0;
+                  }
+                  if (a.lastVerifiedAt === null) {
+                    return -1;
+                  }
+                  if (b.lastVerifiedAt === null) {
+                    return 1;
+                  }
+                  return a.lastVerifiedAt.getTime() - b.lastVerifiedAt.getTime();
+                })
                 .slice(0, limitCount)
                 .map((row) => ({
                   id: row.id,
@@ -309,7 +387,7 @@ function createMockDb(initialRows: MockJobRow[]) {
 }
 
 describe("runLinkVerification", () => {
-  it("expires unrefreshed stale jobs and updates checked active/dead jobs", async () => {
+  it("expires unrefreshed stale jobs and updates checked active/dead/transient jobs", async () => {
     const now = new Date("2026-12-06T12:00:00Z");
     const daysAgo = (days: number) =>
       new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
@@ -348,6 +426,14 @@ describe("runLinkVerification", () => {
         lastVerifiedAt: null,
       },
       {
+        id: "job-waf-403",
+        canonicalUrl: "https://company.com/jobs/waf-protected",
+        isActive: true,
+        firstSeenAt: daysAgo(3),
+        lastSeenAt: daysAgo(1),
+        lastVerifiedAt: null,
+      },
+      {
         id: "job-recently-verified",
         canonicalUrl: "https://company.com/jobs/fresh-check",
         isActive: true,
@@ -368,6 +454,9 @@ describe("runLinkVerification", () => {
       if (targetUrl.endsWith("/flaky")) {
         return makeResponse(null, { status: 502, url: targetUrl });
       }
+      if (targetUrl.endsWith("/waf-protected")) {
+        return makeResponse(null, { status: 403, url: targetUrl });
+      }
       throw new Error(`Unexpected fetch URL: ${targetUrl}`);
     });
 
@@ -380,20 +469,101 @@ describe("runLinkVerification", () => {
     });
 
     expect(summary).toEqual({
-      checked: 3,
+      checked: 4,
       deactivated: 2, // 1 stale expired + 1 HTTP 404
     });
 
     expect(rows.find((r) => r.id === "job-stale-expired")?.isActive).toBe(
       false,
     );
+    expect(rows.find((r) => r.id === "job-waf-403")).toMatchObject({
+      isActive: true,
+      lastVerifiedAt: now,
+    });
+    expect(rows.find((r) => r.id === "job-transient")).toMatchObject({
+      isActive: true,
+      lastVerifiedAt: now,
+    });
+    expect(rows.find((r) => r.id === "job-dead")).toMatchObject({
+      isActive: false,
+      lastVerifiedAt: now,
+    });
+
     expect(updateCalls.map((c) => c.kind)).toEqual([
       "stale_expiry",
       "verified_healthy",
       "verified_dead",
     ]);
+    expect(updateCalls[1].ids).toEqual([
+      "job-live",
+      "job-transient",
+      "job-waf-403",
+    ]);
     expect(updateCalls[1].set).toEqual({ lastVerifiedAt: now });
+    expect(updateCalls[2].ids).toEqual(["job-dead"]);
     expect(updateCalls[2].set).toEqual({
+      isActive: false,
+      lastVerifiedAt: now,
+    });
+  });
+
+  it("advances the NULLS FIRST queue past persistent 403/transient_error jobs across batches", async () => {
+    const now = new Date("2026-12-06T12:00:00Z");
+    const daysAgo = (days: number) =>
+      new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+
+    const { db, rows } = createMockDb([
+      {
+        id: "job-waf-1",
+        canonicalUrl: "https://company.com/jobs/waf-1",
+        isActive: true,
+        firstSeenAt: daysAgo(2),
+        lastSeenAt: daysAgo(1),
+        lastVerifiedAt: null,
+      },
+      {
+        id: "job-queued-next",
+        canonicalUrl: "https://company.com/jobs/queued-next",
+        isActive: true,
+        firstSeenAt: daysAgo(2),
+        lastSeenAt: daysAgo(1),
+        lastVerifiedAt: null,
+      },
+    ]);
+
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const targetUrl = typeof input === "string" ? input : input.toString();
+      if (targetUrl.endsWith("/waf-1")) {
+        return makeResponse(null, { status: 403, url: targetUrl });
+      }
+      if (targetUrl.endsWith("/queued-next")) {
+        return makeResponse(null, { status: 404, url: targetUrl });
+      }
+      throw new Error(`Unexpected fetch URL: ${targetUrl}`);
+    });
+
+    const firstRun = await runLinkVerification({
+      batchLimit: 1,
+      staleHours: 24,
+      db,
+      fetchFn: fetchMock,
+      now,
+    });
+    expect(firstRun).toEqual({ checked: 1, deactivated: 0 });
+    expect(rows.find((r) => r.id === "job-waf-1")).toMatchObject({
+      isActive: true,
+      lastVerifiedAt: now,
+    });
+
+    const secondRun = await runLinkVerification({
+      batchLimit: 1,
+      staleHours: 24,
+      db,
+      fetchFn: fetchMock,
+      now,
+    });
+    expect(secondRun).toEqual({ checked: 1, deactivated: 1 });
+    expect(rows.find((r) => r.id === "job-queued-next")).toMatchObject({
       isActive: false,
       lastVerifiedAt: now,
     });

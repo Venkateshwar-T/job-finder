@@ -379,22 +379,24 @@ export async function runLinkVerification(
     }),
   );
 
-  const healthyIds: string[] = [];
+  const activeIds: string[] = [];
   const deadIds: string[] = [];
 
   for (const item of checkResults) {
     if (!item.status.active) {
       deadIds.push(item.id);
-    } else if (item.status.reason !== "transient_error") {
-      healthyIds.push(item.id);
+    } else {
+      // Advance lastVerifiedAt for all active checks, including transient_error
+      // (e.g. persistent WAF 403/429), so they do not starve the NULLS FIRST queue.
+      activeIds.push(item.id);
     }
   }
 
-  if (healthyIds.length > 0) {
+  if (activeIds.length > 0) {
     await db
       .update(jobs)
       .set({ lastVerifiedAt: now })
-      .where(inArray(jobs.id, healthyIds));
+      .where(inArray(jobs.id, activeIds));
   }
 
   if (deadIds.length > 0) {
