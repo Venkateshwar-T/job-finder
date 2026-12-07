@@ -16,6 +16,7 @@ const SeedSourceSchema = z.object({
     "weworkremotely",
     "remotive",
     "jobicy",
+    "himalayas",
     "rss",
     "html_board",
   ]),

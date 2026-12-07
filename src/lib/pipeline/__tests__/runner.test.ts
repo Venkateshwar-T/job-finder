@@ -928,7 +928,8 @@ describe("runIngestionPipeline", () => {
 
     const decayed = jobs.find((j) => j.id === "job-decay");
     expect(decayed?.freshnessScore).toBe(20);
-    expect(decayed?.rankScore).toBe(59);
+    // 80*0.45 (36) + 20*0.40 (8) + 100*0.15 (15) - 10 (other_creative penalty) = 49
+    expect(decayed?.rankScore).toBe(49);
   });
 
   it("finalizes ingestion_runs row even when an unexpected error occurs", async () => {
@@ -1264,11 +1265,13 @@ describe("sources-seed", () => {
       new Set([
         "ashby",
         "greenhouse",
+        "himalayas",
         "lever",
         "remoteok",
         "weworkremotely",
         "remotive",
         "jobicy",
+        "rss",
       ]),
     );
 

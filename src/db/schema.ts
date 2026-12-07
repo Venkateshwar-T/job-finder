@@ -22,6 +22,7 @@ export type ConnectorType =
   | "weworkremotely"
   | "remotive"
   | "jobicy"
+  | "himalayas"
   | "rss"
   | "html_board";
 

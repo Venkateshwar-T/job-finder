@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -9,6 +9,7 @@ import {
   Link2,
   X,
 } from "lucide-react";
+import { FormattedJobBrief } from "./FormattedJobBrief";
 import { JobDetailMetadata } from "./JobDetailBody";
 import {
   formatRelativeTime,
@@ -21,6 +22,7 @@ import {
 export interface JobDetailDrawerProps {
   selectedJob: PublicJobCardData | null;
   onClose: () => void;
+  detailCacheRef?: MutableRefObject<Map<string, PublicJobDetailData>>;
 }
 
 export function clearScheduledTimer(
@@ -39,7 +41,11 @@ export function restoreFocusElement(element: HTMLElement | null): void {
   }
 }
 
-export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) {
+export function JobDetailDrawer({
+  selectedJob,
+  onClose,
+  detailCacheRef,
+}: JobDetailDrawerProps) {
   const [detail, setDetail] = useState<PublicJobDetailData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +67,14 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
       return;
     }
 
+    const cached = detailCacheRef?.current.get(selectedId);
+    if (cached && retryToken === 0) {
+      setDetail(cached);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -76,6 +90,13 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
         return (await response.json()) as PublicJobDetailData;
       })
       .then((data) => {
+        if (detailCacheRef) {
+          if (detailCacheRef.current.size >= 25) {
+            const firstKey = detailCacheRef.current.keys().next().value;
+            if (firstKey) detailCacheRef.current.delete(firstKey);
+          }
+          detailCacheRef.current.set(selectedId, data);
+        }
         setDetail(data);
         setLoading(false);
       })
@@ -92,7 +113,7 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
     return () => {
       controller.abort();
     };
-  }, [selectedId, retryToken]);
+  }, [selectedId, retryToken, detailCacheRef]);
 
   useEffect(() => {
     setCopied(false);
@@ -170,54 +191,57 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
       aria-labelledby="drawer-job-title"
     >
       <div
-        className="fixed inset-0 bg-[#141413]/40 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[2px] transition-opacity duration-200 ease-out"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[#E6E2DA] bg-[#FAF9F6] shadow-2xl">
-        <header className="flex items-start justify-between gap-4 border-b border-[#E6E2DA] bg-white px-6 py-5">
+      <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-[#E2E8F0] bg-[#F8FAFC] shadow-2xl">
+        <header className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] bg-white px-6 py-5">
           <div className="flex min-w-0 items-start gap-3.5">
             {logoHref ? (
               <img
                 src={logoHref}
                 alt={`${activeJob.companyName} logo`}
-                className="h-12 w-12 shrink-0 rounded-lg border border-[#E6E2DA] bg-[#FAF9F6] object-contain p-1"
+                width={44}
+                height={44}
+                decoding="async"
+                className="h-11 w-11 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] object-contain p-1"
               />
             ) : (
               <div
                 aria-hidden="true"
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[#E6E2DA] bg-[#FAF9F6] font-mono text-xs font-semibold text-[#141413]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] font-mono text-xs font-semibold text-[#0F172A]"
               >
                 {getCompanyInitials(activeJob.companyName)}
               </div>
             )}
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5A55]">
-                <span className="font-semibold text-[#141413]">{activeJob.companyName}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                <span className="font-semibold text-[#0F172A]">{activeJob.companyName}</span>
                 {companySiteHref ? (
                   <a
                     href={companySiteHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-[#5C5A55] underline decoration-[#D4CEC3] underline-offset-2 hover:text-[#141413]"
+                    className="inline-flex items-center gap-0.5 text-[#475569] underline decoration-[#CBD5E1] underline-offset-2 hover:text-[#1D4ED8]"
                   >
                     Website
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 ) : null}
-                <span aria-hidden="true" className="text-[#D4CEC3]">
-                  /
+                <span aria-hidden="true" className="text-[#CBD5E1]">
+                  ·
                 </span>
-                <span className="font-mono text-[11px]">
+                <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
                   {formatRelativeTime(activeJob.postedAt, activeJob.firstSeenAt)}
                 </span>
               </div>
 
               <h2
                 id="drawer-job-title"
-                className="mt-1 text-xl font-semibold tracking-tight text-[#141413]"
+                className="mt-1 text-xl font-semibold tracking-tight text-[#0F172A]"
               >
                 {activeJob.title}
               </h2>
@@ -229,58 +253,56 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
             type="button"
             onClick={onClose}
             aria-label="Close role details"
-            className="rounded-lg border border-[#E6E2DA] bg-white p-2 text-[#5C5A55] transition-colors hover:border-[#CBC4B8] hover:text-[#141413]"
+            className="rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#475569] transition-[border-color,color,transform] duration-150 ease-out hover:border-[#CBD5E1] hover:text-[#0F172A] active:scale-[0.97]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-6">
           <JobDetailMetadata job={activeJob} badgeBgClass="bg-white" />
 
           <section>
-            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#78746C]">
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#64748B]">
               Role Brief
             </h3>
 
             {loading ? (
-              <div className="mt-3 space-y-3 rounded-xl border border-[#E6E2DA] bg-white p-5">
-                <p className="text-sm leading-relaxed text-[#5C5A55]">{selectedJob.summary}</p>
+              <div className="mt-3 space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5">
+                <p className="text-sm leading-relaxed text-[#475569]">{selectedJob.summary}</p>
                 <div className="space-y-2 pt-2">
-                  <div className="h-3 w-full animate-pulse rounded bg-[#ECE8DF]" />
-                  <div className="h-3 w-11/12 animate-pulse rounded bg-[#ECE8DF]" />
-                  <div className="h-3 w-4/5 animate-pulse rounded bg-[#ECE8DF]" />
+                  <div className="h-3 w-full animate-pulse rounded bg-[#E2E8F0]" />
+                  <div className="h-3 w-11/12 animate-pulse rounded bg-[#E2E8F0]" />
+                  <div className="h-3 w-4/5 animate-pulse rounded bg-[#E2E8F0]" />
                 </div>
               </div>
             ) : error ? (
-              <div className="mt-3 space-y-3 rounded-xl border border-[#B84A27]/30 bg-white p-5">
-                <p className="text-sm text-[#5C5A55]">{selectedJob.summary}</p>
-                <div className="flex items-center justify-between gap-3 border-t border-[#F1EDE5] pt-3">
-                  <span className="text-xs text-[#B84A27]">{error}</span>
+              <div className="mt-3 space-y-3 rounded-xl border border-red-200 bg-white p-5">
+                <p className="text-sm text-[#475569]">{selectedJob.summary}</p>
+                <div className="flex items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
+                  <span className="text-xs text-red-700">{error}</span>
                   <button
                     type="button"
                     onClick={() => setRetryToken((prev) => prev + 1)}
-                    className="rounded-md border border-[#E6E2DA] px-2.5 py-1 text-xs font-medium text-[#141413] hover:bg-[#FAF9F6]"
+                    className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                   >
                     Retry
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="mt-3 rounded-xl border border-[#E6E2DA] bg-white p-5">
-                <div className="max-w-prose whitespace-pre-line text-sm leading-relaxed text-[#2A2926]">
-                  {detail?.descriptionText || activeJob.summary}
-                </div>
+              <div className="mt-3 rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+                <FormattedJobBrief text={detail?.descriptionText || activeJob.summary} />
               </div>
             )}
           </section>
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E2DA] bg-white px-6 py-4">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-6 py-4">
           <div className="flex items-center gap-2">
             <Link
               href={`/jobs/${activeJob.id}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E2DA] bg-[#FAF9F6] px-3 py-2 text-xs font-medium text-[#141413] transition-colors hover:border-[#CBC4B8]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A] transition-[border-color,transform] duration-150 ease-out hover:border-[#CBD5E1] active:scale-[0.98]"
             >
               Open Permalink
             </Link>
@@ -288,11 +310,11 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
             <button
               type="button"
               onClick={handleCopyPermalink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E2DA] bg-white px-3 py-2 text-xs font-medium text-[#5C5A55] transition-colors hover:border-[#CBC4B8] hover:text-[#141413]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569] transition-[border-color,color,transform] duration-150 ease-out hover:border-[#CBD5E1] hover:text-[#0F172A] active:scale-[0.98]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
                   Copied
                 </>
               ) : (
@@ -309,7 +331,7 @@ export function JobDetailDrawer({ selectedJob, onClose }: JobDetailDrawerProps) 
               href={applyHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#B84A27] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#9D3C1D]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2.5 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-[#1E40AF] active:scale-[0.98]"
             >
               Apply on Company Site
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />

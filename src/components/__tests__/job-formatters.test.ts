@@ -42,13 +42,14 @@ describe("job-formatters pagination and URL helpers", () => {
     expect(merged[1].title).toBe("Second");
   });
 
-  it("buildJobsApiSearchParams serializes non-default filters and cursor", () => {
+  it("buildJobsApiSearchParams serializes non-default filters, region, and cursor", () => {
     const params = buildJobsApiSearchParams(
       {
         ...DEFAULT_FILTERS,
         q: "  runway  ",
         category: "ai_video_editor",
-        hiddenAiOnly: true,
+        region: "india",
+        hasSalary: true,
         sort: "fresh",
       },
       "cursor-abc",
@@ -56,10 +57,12 @@ describe("job-formatters pagination and URL helpers", () => {
 
     expect(params.get("q")).toBe("runway");
     expect(params.get("category")).toBe("ai_video_editor");
-    expect(params.get("hiddenAiOnly")).toBe("true");
+    expect(params.get("region")).toBe("india");
+    expect(params.get("hasSalary")).toBe("true");
     expect(params.get("sort")).toBe("fresh");
     expect(params.get("cursor")).toBe("cursor-abc");
     expect(params.has("aiOnly")).toBe(false);
+    expect(params.has("hiddenAiOnly")).toBe(false);
   });
 
   it("getSafeExternalUrl permits http/https URLs and rejects unsafe schemes", () => {

@@ -1,7 +1,6 @@
 import {
   and,
   arrayContains,
-  count,
   desc,
   eq,
   inArray,
@@ -26,6 +25,7 @@ import {
 
 export type PostedWithin = "24h" | "3d" | "7d" | "30d";
 export type PublicJobSort = "relevant" | "fresh" | "salary";
+export type RegionFilter = "india" | "global_remote";
 
 export interface PublicSalary {
   min: number | null;
@@ -70,6 +70,7 @@ export interface PublicJobsQueryParams {
   aiOnly?: boolean;
   hiddenAiOnly?: boolean;
   aiTool?: string;
+  region?: RegionFilter;
   hasSalary?: boolean;
   postedWithin?: PostedWithin;
   sort?: PublicJobSort;
@@ -90,6 +91,7 @@ export interface FacetCount {
 export interface PublicMeta {
   totalActive: number;
   hiddenAiCount: number;
+  indiaCount: number;
   roleCategories: Record<string, number>;
   workModes: Record<string, number>;
   employmentTypes: Record<string, number>;
@@ -262,6 +264,11 @@ export function decodeCursor(cursor?: string): number {
   }
 }
 
+const INDIA_LOCATION_PG_REGEX =
+  "\\m(india|bengaluru|bangalore|mumbai|delhi|ncr|gurugram|gurgaon|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|kochi|chandigarh|indore)\\M";
+
+const GLOBAL_REMOTE_PG_REGEX = "\\m(worldwide|anywhere|global)\\M";
+
 export function buildJobFilterConditions(
   params: PublicJobsQueryParams,
   now: Date = new Date(),
@@ -312,6 +319,27 @@ export function buildJobFilterConditions(
   const aiTool = params.aiTool ? normalizeAiToolName(params.aiTool) : null;
   if (aiTool) {
     conditions.push(arrayContains(jobs.aiTools, [aiTool]));
+  }
+
+  if (params.region === "india") {
+    const indiaCondition = or(
+      sql`${jobs.regionTags} && ARRAY['India', 'india']::text[]`,
+      sql`${jobs.locationRaw} ~* ${INDIA_LOCATION_PG_REGEX}`,
+    );
+    if (indiaCondition) {
+      conditions.push(indiaCondition);
+    }
+  } else if (params.region === "global_remote") {
+    const globalCondition = and(
+      eq(jobs.workMode, "remote"),
+      or(
+        sql`${jobs.regionTags} && ARRAY['Global Remote', 'Worldwide', 'global']::text[]`,
+        sql`${jobs.locationRaw} ~* ${GLOBAL_REMOTE_PG_REGEX}`,
+      ),
+    );
+    if (globalCondition) {
+      conditions.push(globalCondition);
+    }
   }
 
   if (params.hasSalary === true) {
@@ -406,68 +434,80 @@ export async function getPublicJobById(
   return row ? toPublicJobDetail(row) : null;
 }
 
+interface MetaGroupingRow extends Record<string, unknown> {
+  role_category: string | null;
+  work_mode: string | null;
+  employment_type: string | null;
+  cnt: number;
+  hidden_ai_cnt: number;
+  india_cnt: number;
+}
+
 export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta> {
-  const activeOnly = eq(jobs.isActive, true);
+  const [facetResult, topToolRows] = await Promise.all([
+    db.execute<MetaGroupingRow>(sql`
+      SELECT
+        ${jobs.roleCategory} AS role_category,
+        ${jobs.workMode} AS work_mode,
+        ${jobs.employmentType} AS employment_type,
+        count(*)::int AS cnt,
+        count(*) FILTER (WHERE ${jobs.aiMentionSource} = 'description_only')::int AS hidden_ai_cnt,
+        count(*) FILTER (
+          WHERE ${jobs.regionTags} && ARRAY['India', 'india']::text[]
+             OR ${jobs.locationRaw} ~* ${INDIA_LOCATION_PG_REGEX}
+        )::int AS india_cnt
+      FROM ${jobs}
+      WHERE ${jobs.isActive} = true
+      GROUP BY GROUPING SETS (
+        (),
+        (${jobs.roleCategory}),
+        (${jobs.workMode}),
+        (${jobs.employmentType})
+      )
+    `),
+    db.execute<{ value: string; count: number }>(sql`
+      SELECT tool AS value, count(*)::int AS count
+      FROM ${jobs}, unnest(${jobs.aiTools}) AS tool
+      WHERE ${jobs.isActive} = true
+      GROUP BY tool
+      ORDER BY count DESC, tool ASC
+      LIMIT 20
+    `),
+  ]);
 
-  const [totalsRows, categoryRows, workModeRows, employmentTypeRows, topToolRows] =
-    await Promise.all([
-      db
-        .select({
-          totalActive: count(),
-          hiddenAiCount: sql<number>`count(*) filter (where ${jobs.aiMentionSource} = 'description_only')::int`,
-        })
-        .from(jobs)
-        .where(activeOnly),
-      db
-        .select({
-          value: jobs.roleCategory,
-          count: count(),
-        })
-        .from(jobs)
-        .where(activeOnly)
-        .groupBy(jobs.roleCategory),
-      db
-        .select({
-          value: jobs.workMode,
-          count: count(),
-        })
-        .from(jobs)
-        .where(activeOnly)
-        .groupBy(jobs.workMode),
-      db
-        .select({
-          value: jobs.employmentType,
-          count: count(),
-        })
-        .from(jobs)
-        .where(activeOnly)
-        .groupBy(jobs.employmentType),
-      db.execute<{ value: string; count: number }>(sql`
-        select tool as value, count(*)::int as count
-        from ${jobs}, unnest(${jobs.aiTools}) as tool
-        where ${jobs.isActive} = true
-        group by tool
-        order by count desc, tool asc
-        limit 20
-      `),
-    ]);
+  let totalActive = 0;
+  let hiddenAiCount = 0;
+  let indiaCount = 0;
+  const roleCategories: Record<string, number> = {};
+  const workModes: Record<string, number> = {};
+  const employmentTypes: Record<string, number> = {};
 
-  const toCountMap = (rows: Array<{ value: string; count: number }>): Record<string, number> => {
-    const map: Record<string, number> = {};
-    for (const row of rows) {
-      map[row.value] = Number(row.count);
+  for (const row of facetResult.rows) {
+    const cnt = Number(row.cnt ?? 0);
+    if (
+      row.role_category === null &&
+      row.work_mode === null &&
+      row.employment_type === null
+    ) {
+      totalActive = cnt;
+      hiddenAiCount = Number(row.hidden_ai_cnt ?? 0);
+      indiaCount = Number(row.india_cnt ?? 0);
+    } else if (row.role_category !== null) {
+      roleCategories[row.role_category] = cnt;
+    } else if (row.work_mode !== null) {
+      workModes[row.work_mode] = cnt;
+    } else if (row.employment_type !== null) {
+      employmentTypes[row.employment_type] = cnt;
     }
-    return map;
-  };
-
-  const totals = totalsRows[0];
+  }
 
   return {
-    totalActive: Number(totals?.totalActive ?? 0),
-    hiddenAiCount: Number(totals?.hiddenAiCount ?? 0),
-    roleCategories: toCountMap(categoryRows),
-    workModes: toCountMap(workModeRows),
-    employmentTypes: toCountMap(employmentTypeRows),
+    totalActive,
+    hiddenAiCount,
+    indiaCount,
+    roleCategories,
+    workModes,
+    employmentTypes,
     topAiTools: topToolRows.rows.map((row) => ({
       value: row.value,
       count: Number(row.count),

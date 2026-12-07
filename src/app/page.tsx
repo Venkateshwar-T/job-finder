@@ -1,3 +1,4 @@
+import { cache } from "react";
 import {
   getPublicMeta,
   queryPublicJobs,
@@ -6,6 +7,7 @@ import {
   type PublicJobSummary,
   type PublicMeta,
   type PublicJobsQueryParams,
+  type RegionFilter,
 } from "@/db/queries";
 import type {
   EmploymentType,
@@ -24,6 +26,7 @@ export const dynamic = "force-dynamic";
 const EMPTY_META: PublicMeta = {
   totalActive: 0,
   hiddenAiCount: 0,
+  indiaCount: 0,
   roleCategories: {},
   workModes: {},
   employmentTypes: {},
@@ -38,6 +41,8 @@ const VALID_CATEGORIES = new Set<RoleCategory>([
   "content_creator",
   "other_creative",
 ]);
+
+const VALID_REGIONS = new Set<RegionFilter>(["india", "global_remote"]);
 
 const VALID_WORK_MODES = new Set<WorkMode>(["remote", "hybrid", "onsite", "unknown"]);
 
@@ -76,6 +81,7 @@ function parseInitialFilters(
 ): JobBoardFilters {
   const q = getSingleParam(raw, "q")?.trim() ?? "";
   const rawCategory = getSingleParam(raw, "category");
+  const rawRegion = getSingleParam(raw, "region");
   const rawWorkMode = getSingleParam(raw, "workMode");
   const rawEmployment = getSingleParam(raw, "employmentType");
   const rawExperience = getSingleParam(raw, "experienceLevel");
@@ -88,6 +94,10 @@ function parseInitialFilters(
       rawCategory && VALID_CATEGORIES.has(rawCategory as RoleCategory)
         ? (rawCategory as RoleCategory)
         : DEFAULT_FILTERS.category,
+    region:
+      rawRegion && VALID_REGIONS.has(rawRegion as RegionFilter)
+        ? (rawRegion as RegionFilter)
+        : DEFAULT_FILTERS.region,
     workMode:
       rawWorkMode && VALID_WORK_MODES.has(rawWorkMode as WorkMode)
         ? (rawWorkMode as WorkMode)
@@ -100,8 +110,6 @@ function parseInitialFilters(
       rawExperience && VALID_EXPERIENCE_LEVELS.has(rawExperience as ExperienceLevel)
         ? (rawExperience as ExperienceLevel)
         : DEFAULT_FILTERS.experienceLevel,
-    aiOnly: getSingleParam(raw, "aiOnly") === "true",
-    hiddenAiOnly: getSingleParam(raw, "hiddenAiOnly") === "true",
     aiTool: getSingleParam(raw, "aiTool")?.trim() ?? "",
     hasSalary: getSingleParam(raw, "hasSalary") === "true",
     postedWithin:
@@ -119,17 +127,18 @@ function toQueryParams(filters: JobBoardFilters): PublicJobsQueryParams {
   const params: PublicJobsQueryParams = {};
   if (filters.q) params.q = filters.q;
   if (filters.category) params.category = filters.category;
+  if (filters.region) params.region = filters.region;
   if (filters.workMode) params.workMode = filters.workMode;
   if (filters.employmentType) params.employmentType = filters.employmentType;
   if (filters.experienceLevel) params.experienceLevel = filters.experienceLevel;
-  if (filters.aiOnly) params.aiOnly = true;
-  if (filters.hiddenAiOnly) params.hiddenAiOnly = true;
   if (filters.aiTool) params.aiTool = filters.aiTool;
   if (filters.hasSalary) params.hasSalary = true;
   if (filters.postedWithin) params.postedWithin = filters.postedWithin;
   params.sort = filters.sort;
   return params;
 }
+
+const getPublicMetaCached = cache(() => getPublicMeta());
 
 export default async function HomePage({
   searchParams,
@@ -150,7 +159,7 @@ export default async function HomePage({
     try {
       const [page, meta] = await Promise.all([
         queryPublicJobs(toQueryParams(initialFilters)),
-        getPublicMeta(),
+        getPublicMetaCached(),
       ]);
       initialJobs = page.jobs;
       initialNextCursor = page.nextCursor;

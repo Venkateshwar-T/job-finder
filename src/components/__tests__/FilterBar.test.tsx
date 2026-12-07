@@ -8,6 +8,7 @@ import { DEFAULT_FILTERS, type JobBoardFilters } from "@/components/job-formatte
 const SAMPLE_META: PublicMeta = {
   totalActive: 10,
   hiddenAiCount: 4,
+  indiaCount: 3,
   roleCategories: {
     ai_video_editor: 5,
     video_editor: 5,
@@ -99,53 +100,26 @@ describe("FilterBar", () => {
     expect(runwayOptionMatches).toHaveLength(1);
   });
 
-  it("toggles aiOnly and hiddenAiOnly as symmetrically mutually exclusive modes", () => {
-    const runClick = (filters: JobBoardFilters, buttonLabel: string) => {
-      const onUpdateFilters = vi.fn();
-      const tree = FilterBar({
-        filters,
+  it("renders sticky region filters (All Regions / India / Global Remote) and omits legacy AI toggle buttons", () => {
+    const html = renderToStaticMarkup(
+      createElement(FilterBar, {
+        filters: { ...DEFAULT_FILTERS, region: "india", workMode: "remote" },
         meta: SAMPLE_META,
         onSearchChange: vi.fn(),
-        onUpdateFilters,
+        onUpdateFilters: vi.fn(),
         onResetFilters: vi.fn(),
-      });
-      const btn = findButtonByText(tree, buttonLabel);
-      btn.props.onClick?.();
-      return onUpdateFilters;
-    };
-
-    // Turning on aiOnly clears hiddenAiOnly
-    const turnOnAi = runClick(
-      { ...DEFAULT_FILTERS, aiOnly: false, hiddenAiOnly: true },
-      "AI Skills Required",
+      }),
     );
-    expect(turnOnAi).toHaveBeenCalledWith({
-      aiOnly: true,
-      hiddenAiOnly: false,
-    });
 
-    // Turning off aiOnly only clears aiOnly
-    const turnOffAi = runClick(
-      { ...DEFAULT_FILTERS, aiOnly: true, hiddenAiOnly: false },
-      "AI Skills Required",
-    );
-    expect(turnOffAi).toHaveBeenCalledWith({ aiOnly: false });
-
-    // Turning on hiddenAiOnly clears aiOnly
-    const turnOnHidden = runClick(
-      { ...DEFAULT_FILTERS, aiOnly: true, hiddenAiOnly: false },
-      "Hidden AI in Description",
-    );
-    expect(turnOnHidden).toHaveBeenCalledWith({
-      hiddenAiOnly: true,
-      aiOnly: false,
-    });
-
-    // Turning off hiddenAiOnly only clears hiddenAiOnly
-    const turnOffHidden = runClick(
-      { ...DEFAULT_FILTERS, aiOnly: false, hiddenAiOnly: true },
-      "Hidden AI in Description",
-    );
-    expect(turnOffHidden).toHaveBeenCalledWith({ hiddenAiOnly: false });
+    expect(html).toContain("sticky top-0");
+    expect(html).toContain("All Regions");
+    expect(html).toContain("India");
+    expect(html).toContain(">3<");
+    expect(html).toContain("Global Remote");
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain("AI Video &amp; Gen");
+    expect(html).toContain("Video &amp; Reels");
+    expect(html).not.toContain("AI Skills Required");
+    expect(html).not.toContain("Hidden AI in Description");
   });
 });

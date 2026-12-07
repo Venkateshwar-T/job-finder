@@ -11,6 +11,7 @@ import type { PublicJobCardData } from "@/components/job-formatters";
 const SAMPLE_META: PublicMeta = {
   totalActive: 1,
   hiddenAiCount: 1,
+  indiaCount: 0,
   roleCategories: { ai_video_editor: 1 },
   workModes: { remote: 1 },
   employmentTypes: { full_time: 1 },

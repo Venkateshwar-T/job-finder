@@ -359,6 +359,15 @@ describe("source connectors", () => {
       salaryPeriodHint: "year",
     });
 
+    const geoFetchMock = mockFetchOnce({ jobs: [] });
+    await getConnector("jobicy").fetchListings(
+      makeSource("jobicy", { tag: "marketing", geo: "india" }),
+    );
+    expect(geoFetchMock).toHaveBeenCalledWith(
+      "https://jobicy.com/api/v2/remote-jobs?tag=marketing&geo=india",
+      expect.any(Object),
+    );
+
     const jobicyRss = `<?xml version="1.0" encoding="UTF-8"?>
       <rss version="2.0">
         <channel>
@@ -610,6 +619,52 @@ describe("source connectors", () => {
     expect(callTimestamps[1] - callTimestamps[0]).toBeGreaterThanOrEqual(
       DEFAULT_HTML_BOARD_POLITE_DELAY_MS - 50,
     );
+  });
+
+  it("parses Himalayas API jobs and forces remote workModeHint", async () => {
+    const fetchMock = mockFetchOnce({
+      jobs: [
+        {
+          guid: "himalayas-901",
+          title: "AI Video & Reels Editor",
+          excerpt: "Create high-retention Reels with Runway and CapCut.",
+          companyName: "ReelCraft",
+          companyLogo: "https://himalayas.app/logos/reelcraft.png",
+          employmentType: "Full Time",
+          minSalary: 1200000,
+          maxSalary: 1800000,
+          salaryPeriod: "year",
+          currency: "inr",
+          locationRestrictions: ["India", "APAC"],
+          categories: ["Video Editing", "Social Media"],
+          description: "<p>Lead short-form video campaigns across Instagram and YouTube Shorts.</p>",
+          pubDate: "2026-12-06T09:00:00Z",
+          applicationLink: "https://himalayas.app/jobs/reelcraft/ai-video-reels-editor",
+        },
+      ],
+    });
+
+    const listings = await getConnector("himalayas").fetchListings(
+      makeSource("himalayas", { limit: 40 }, "Himalayas Remote"),
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://himalayas.app/jobs/api?limit=40",
+      expect.any(Object),
+    );
+    expect(listings).toHaveLength(1);
+    expect(listings[0]).toMatchObject({
+      externalId: "himalayas-901",
+      title: "AI Video & Reels Editor",
+      companyName: "ReelCraft",
+      locationRaw: "India, APAC",
+      workModeHint: "remote",
+      employmentTypeHint: "full_time",
+      salaryMinHint: 1200000,
+      salaryMaxHint: 1800000,
+      salaryCurrencyHint: "INR",
+      salaryPeriodHint: "year",
+    });
   });
 
   it("throws a descriptive error when an upstream feed returns a non-OK HTTP status", async () => {

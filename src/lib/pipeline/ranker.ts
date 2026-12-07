@@ -54,9 +54,18 @@ function getAiSignalBoost(input: {
   return 25;
 }
 
+const CATEGORY_WEIGHT_BOOST: Record<RoleCategory, number> = {
+  ai_video_editor: 15,
+  video_editor: 12,
+  content_creator: 5,
+  social_media_manager: 2,
+  photographer: 2,
+  other_creative: -10,
+};
+
 /**
  * Computes composite job rank score balancing creative relevance, freshness,
- * AI signal (prioritizing hidden description-only AI tools), and salary disclosure.
+ * AI signal, video-editing/generation priority, and salary disclosure.
  */
 export function computeRankScore(input: {
   relevanceScore: number;
@@ -70,12 +79,14 @@ export function computeRankScore(input: {
   const freshness = clampScore(input.freshnessScore);
   const aiSignalBoost = getAiSignalBoost(input);
   const salaryBonus = input.hasSalary ? 5 : 0;
+  const categoryBoost = CATEGORY_WEIGHT_BOOST[input.roleCategory] ?? 0;
 
   const rawScore =
     relevance * 0.45 +
     freshness * 0.4 +
     aiSignalBoost * 0.15 +
-    salaryBonus;
+    salaryBonus +
+    categoryBoost;
 
-  return Math.round(rawScore * 100) / 100;
+  return Math.round(Math.max(0, rawScore) * 100) / 100;
 }

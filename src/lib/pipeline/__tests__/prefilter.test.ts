@@ -168,15 +168,26 @@ describe("prefilterListing", () => {
       "Billing Operations Manager",
       "Deployment Strategist - Mexico",
       "Product Manager, Enterprise",
+      "Senior Product Designer",
+      "UI/UX Designer",
+      "Social CST Specialist",
     ]) {
       const res = prefilterListing({ title, descriptionText: boilerplate });
       expect(res.keep).toBe(false);
     }
 
+    expect(
+      prefilterListing({
+        title: "Podcast Audio Editor",
+        descriptionText: "Edit weekly audio episodes and master dialogue levels in Pro Tools.",
+      }).keep,
+    ).toBe(false);
+
     for (const creativeTitle of [
       "Video Strategist",
       "Creator In Residence (Instagram)",
       "AI Video Creator",
+      "Growth Marketing Manager",
     ]) {
       const res = prefilterListing({
         title: creativeTitle,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, Database, Loader2, Sparkles } from "lucide-react";
+import { Database, Loader2 } from "lucide-react";
 import type { PublicMeta } from "@/db/queries";
 import { FilterBar } from "./FilterBar";
 import { JobCard } from "./JobCard";
@@ -13,6 +13,7 @@ import {
   mergePaginatedJobs,
   type JobBoardFilters,
   type PublicJobCardData,
+  type PublicJobDetailData,
 } from "./job-formatters";
 
 export interface JobBoardClientProps {
@@ -66,6 +67,8 @@ export function JobBoardClient({
   const loadMoreTokenRef = useRef(0);
   const activeQueryStringRef = useRef(initialParamsStringRef.current);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
+  const detailCacheRef = useRef<Map<string, PublicJobDetailData>>(new Map());
+  const prefetchInFlightRef = useRef<Set<string>>(new Set());
 
   const abortLoadMore = useCallback(() => {
     loadMoreTokenRef.current += 1;
@@ -74,6 +77,30 @@ export function JobBoardClient({
       loadMoreControllerRef.current = null;
     }
     setIsLoadingMore(false);
+  }, []);
+
+  const handlePrefetchJob = useCallback((jobId: string) => {
+    if (
+      detailCacheRef.current.has(jobId) ||
+      prefetchInFlightRef.current.has(jobId)
+    ) {
+      return;
+    }
+    prefetchInFlightRef.current.add(jobId);
+    fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}`)
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as PublicJobDetailData;
+        if (detailCacheRef.current.size >= 25) {
+          const firstKey = detailCacheRef.current.keys().next().value;
+          if (firstKey) detailCacheRef.current.delete(firstKey);
+        }
+        detailCacheRef.current.set(jobId, data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        prefetchInFlightRef.current.delete(jobId);
+      });
   }, []);
 
   useEffect(() => {
@@ -234,90 +261,68 @@ export function JobBoardClient({
   const filtersAreActive = hasActiveFilters(effectiveFilters);
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#141413]">
-      <header className="border-b border-[#E6E2DA] bg-[#FAF9F6]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#141413] bg-[#141413] text-[#FAF9F6]">
-                <Clapperboard className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#78746C]">
-                  Creative &amp; AI Talent Index
-                </p>
-                <span className="text-lg font-bold tracking-tight text-[#141413]">
-                  Frame &amp; Prompt
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-              <span className="rounded-full border border-[#E6E2DA] bg-white px-3 py-1 text-[#141413]">
-                {initialMeta.totalActive} live roles
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0F766E]/25 bg-[#0F766E]/10 px-3 py-1 text-[#0F766E]">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {initialMeta.hiddenAiCount} hidden AI briefs
-              </span>
-            </div>
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+      <header className="border-b border-[#E2E8F0] bg-white">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0F172A] font-mono text-[11px] font-semibold tracking-tight text-white"
+            >
+              FP
+            </span>
+            <h1 className="text-sm font-semibold tracking-tight text-[#0F172A] sm:text-base">
+              Frame &amp; Prompt
+            </h1>
+            <span className="hidden text-xs text-[#64748B] sm:inline">
+              · Video Editing, Creators &amp; Social Marketing Jobs
+            </span>
           </div>
 
-          <div className="max-w-3xl">
-            <h1 className="text-3xl font-semibold tracking-tight text-[#141413] sm:text-4xl">
-              Curated roles for video editors, creators &amp; AI-native visual storytellers.
-            </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#5C5A55] sm:text-base">
-              Direct outbound applications to studio and company boards. Surface both
-              explicit AI-native openings and traditional creative roles hiding AI
-              workflows in the brief.
-            </p>
+          <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
+            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[#0F172A]">
+              {initialMeta.totalActive} active roles
+            </span>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-        <FilterBar
-          filters={filters}
-          meta={initialMeta}
-          onSearchChange={handleSearchChange}
-          onUpdateFilters={handleUpdateFilters}
-          onResetFilters={handleResetFilters}
-        />
+      <FilterBar
+        filters={filters}
+        meta={initialMeta}
+        onSearchChange={handleSearchChange}
+        onUpdateFilters={handleUpdateFilters}
+        onResetFilters={handleResetFilters}
+      />
 
-        <div className="mt-6 flex items-center justify-between gap-4 border-b border-[#E6E2DA] pb-3">
-          <p className="font-mono text-xs text-[#5C5A55]">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <p className="font-mono text-xs text-[#475569] tabular-nums">
             {isLoading ? (
-              <span className="inline-flex items-center gap-1.5 text-[#141413]">
+              <span className="inline-flex items-center gap-1.5 text-[#0F172A]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Updating listings...
+                Updating roles...
               </span>
             ) : (
               <span>
-                Showing <strong className="font-semibold text-[#141413]">{jobs.length}</strong>{" "}
+                Showing <strong className="font-semibold text-[#0F172A]">{jobs.length}</strong>{" "}
                 {jobs.length === 1 ? "role" : "roles"}
                 {filtersAreActive ? " matching your filters" : ""}
               </span>
             )}
           </p>
-
-          {effectiveFilters.hiddenAiOnly ? (
-            <span className="font-mono text-[11px] text-[#0F766E]">
-              Filtering: AI mentioned inside description only
-            </span>
-          ) : null}
         </div>
 
         {fetchError ? (
           <div
             role="alert"
-            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B84A27]/35 bg-[#B84A27]/5 px-4 py-3 text-sm text-[#7A2E16]"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
           >
             <span>{fetchError}</span>
             <button
               type="button"
               onClick={() => setRetryCount((prev) => prev + 1)}
-              className="rounded-lg border border-[#B84A27]/30 bg-white px-3 py-1 text-xs font-medium text-[#B84A27] hover:bg-[#FAF9F6]"
+              className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
             >
               Retry
             </button>
@@ -325,55 +330,56 @@ export function JobBoardClient({
         ) : null}
 
         {dbUnavailable ? (
-          <section className="mt-6 rounded-2xl border border-[#E6E2DA] bg-white p-8">
+          <section className="rounded-xl border border-[#E2E8F0] bg-white p-8">
             <div className="flex items-start gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E6E2DA] bg-[#FAF9F6] text-[#B84A27]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#1D4ED8]">
                 <Database className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="space-y-2">
-                <h2 className="text-lg font-semibold text-[#141413]">
+                <h2 className="text-base font-semibold text-[#0F172A]">
                   Job index not connected yet
                 </h2>
-                <p className="max-w-2xl text-sm leading-relaxed text-[#5C5A55]">
-                  This discovery board is ready to serve live creative and AI roles once a
-                  PostgreSQL database is configured via <code className="font-mono text-xs text-[#141413]">DATABASE_URL</code>.
+                <p className="max-w-2xl text-sm leading-relaxed text-[#475569]">
+                  Configure <code className="font-mono text-xs text-[#0F172A]">DATABASE_URL</code>{" "}
+                  in <code className="font-mono text-xs text-[#0F172A]">.env</code> to display live
+                  roles.
                 </p>
-                <div className="pt-2 font-mono text-xs text-[#5C5A55]">
-                  <p>1. Set DATABASE_URL in .env</p>
-                  <p>2. Run npm run db:migrate &amp;&amp; npm run sources:seed</p>
-                  <p>3. Run npm run worker:ingest to populate active listings</p>
+                <div className="pt-1 font-mono text-xs text-[#475569]">
+                  <p>1. npm run db:migrate &amp;&amp; npm run sources:seed</p>
+                  <p>2. npm run worker:ingest</p>
                 </div>
               </div>
             </div>
           </section>
         ) : jobs.length === 0 && !isLoading ? (
-          <section className="mt-6 rounded-2xl border border-[#E6E2DA] bg-white px-6 py-12 text-center">
-            <h2 className="text-lg font-semibold text-[#141413]">
+          <section className="rounded-xl border border-[#E2E8F0] bg-white px-6 py-12 text-center">
+            <h2 className="text-base font-semibold text-[#0F172A]">
               No roles match your current filters
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#5C5A55]">
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">
               {filtersAreActive
-                ? "Try broadening your search terms, clearing tool filters, or toggling off strict salary/AI constraints."
+                ? "Try clearing your location, category, or tool filters to see all available roles."
                 : "No active roles are indexed yet. Check back after the next ingestion run."}
             </p>
             {filtersAreActive ? (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 inline-flex items-center rounded-lg bg-[#141413] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#2E2D2A]"
+                className="mt-5 inline-flex items-center rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1E293B] active:scale-[0.98]"
               >
                 Reset all filters
               </button>
             ) : null}
           </section>
         ) : (
-          <div className="mt-6 space-y-4">
+          <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#E2E8F0]">
             {jobs.map((job) => (
               <JobCard
                 key={job.id}
                 job={job}
                 isSelected={selectedJob?.id === job.id}
                 onSelect={setSelectedJob}
+                onPrefetch={handlePrefetchJob}
               />
             ))}
           </div>
@@ -385,7 +391,7 @@ export function JobBoardClient({
               type="button"
               onClick={handleLoadMore}
               disabled={isLoadingMore || isLoading}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#E6E2DA] bg-white px-5 py-2.5 text-sm font-medium text-[#141413] transition-colors hover:border-[#141413]/40 hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-5 py-2.5 text-sm font-medium text-[#0F172A] transition-[border-color,background-color,transform] duration-150 ease-out hover:border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]"
             >
               {isLoadingMore ? (
                 <>
@@ -400,16 +406,17 @@ export function JobBoardClient({
         ) : null}
       </main>
 
-      <footer className="mt-16 border-t border-[#E6E2DA] bg-white/60">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs text-[#5C5A55] sm:px-6 lg:px-8">
-          <p className="font-mono">Frame &amp; Prompt — Direct Creative &amp; AI Role Discovery</p>
-          <p>Every listing links directly to the hiring team&apos;s own application page.</p>
+      <footer className="mt-14 border-t border-[#E2E8F0] bg-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-5 text-xs text-[#64748B] sm:px-6 lg:px-8">
+          <p className="font-mono">Frame &amp; Prompt</p>
+          <p>Direct links to original company application pages.</p>
         </div>
       </footer>
 
       <JobDetailDrawer
         selectedJob={selectedJob}
         onClose={() => setSelectedJob(null)}
+        detailCacheRef={detailCacheRef}
       />
     </div>
   );

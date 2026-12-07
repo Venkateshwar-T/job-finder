@@ -38,6 +38,8 @@ const ExperienceLevelSchema = z.enum([
 
 const PostedWithinSchema = z.enum(["24h", "3d", "7d", "30d"]);
 
+const RegionSchema = z.enum(["india", "global_remote"]);
+
 const SortSchema = z.enum(["relevant", "fresh", "salary"]);
 
 const BooleanParamSchema = z
@@ -149,6 +151,18 @@ function parseJobsQuery(
     const trimmed = rawAiTool.trim();
     if (trimmed.length > 0) {
       params.aiTool = trimmed;
+    }
+  }
+
+  const rawRegion = searchParams.get("region");
+  if (rawRegion !== null) {
+    const trimmed = rawRegion.trim();
+    if (trimmed.length > 0) {
+      const parsed = RegionSchema.safeParse(trimmed);
+      if (!parsed.success) {
+        return { ok: false, error: "Invalid region parameter" };
+      }
+      params.region = parsed.data;
     }
   }
 

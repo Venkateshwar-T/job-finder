@@ -9,6 +9,7 @@ import {
   decodeCursor,
   encodeCursor,
   getPublicJobById,
+  getPublicMeta,
   toPublicJobDetail,
   toPublicJobSummary,
 } from "../queries";
@@ -204,6 +205,17 @@ describe("buildJobFilterConditions", () => {
     const blankTool = compileConditions({ aiTool: "   " });
     expect(blankTool.sql).not.toContain("ai_tools");
   });
+
+  it("handles region filter for india and global_remote", () => {
+    const indiaCompiled = compileConditions({ region: "india" });
+    expect(indiaCompiled.sql).toContain('"jobs"."region_tags" &&');
+    expect(indiaCompiled.sql).toContain('"jobs"."location_raw" ~*');
+
+    const globalCompiled = compileConditions({ region: "global_remote" });
+    expect(globalCompiled.sql).toContain('"jobs"."work_mode" = $2');
+    expect(globalCompiled.sql).toContain('"jobs"."region_tags" &&');
+    expect(globalCompiled.params).toContain("remote");
+  });
 });
 
 describe("buildJobOrderBy and pagination helpers", () => {
@@ -249,5 +261,72 @@ describe("getPublicJobById", () => {
         process.env.DATABASE_URL = originalDbUrl;
       }
     }
+  });
+
+  it("getPublicMeta aggregates counts and facets in 2 parallel SQL queries via GROUPING SETS", async () => {
+    const executeMock = async (query: unknown) => {
+      const rendered = dialect.sqlToQuery(query as Parameters<typeof dialect.sqlToQuery>[0]).sql;
+      if (rendered.includes("GROUPING SETS")) {
+        return {
+          rows: [
+            {
+              role_category: null,
+              work_mode: null,
+              employment_type: null,
+              cnt: 12,
+              hidden_ai_cnt: 4,
+              india_cnt: 5,
+            },
+            {
+              role_category: "ai_video_editor",
+              work_mode: null,
+              employment_type: null,
+              cnt: 7,
+              hidden_ai_cnt: 0,
+              india_cnt: 0,
+            },
+            {
+              role_category: null,
+              work_mode: "remote",
+              employment_type: null,
+              cnt: 9,
+              hidden_ai_cnt: 0,
+              india_cnt: 0,
+            },
+            {
+              role_category: null,
+              work_mode: null,
+              employment_type: "full_time",
+              cnt: 10,
+              hidden_ai_cnt: 0,
+              india_cnt: 0,
+            },
+          ],
+        };
+      }
+      return {
+        rows: [
+          { value: "Runway", count: 8 },
+          { value: "CapCut", count: 5 },
+        ],
+      };
+    };
+
+    const meta = await getPublicMeta({ execute: executeMock } as unknown as Parameters<
+      typeof getPublicMeta
+    >[0]);
+
+    expect(meta).toEqual({
+      totalActive: 12,
+      hiddenAiCount: 4,
+      indiaCount: 5,
+      roleCategories: { ai_video_editor: 7 },
+      workModes: { remote: 9 },
+      employmentTypes: { full_time: 10 },
+      topAiTools: [
+        { value: "Runway", count: 8 },
+        { value: "CapCut", count: 5 },
+      ],
+    });
   });
 });

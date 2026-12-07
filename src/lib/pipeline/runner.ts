@@ -441,19 +441,30 @@ export function createDrizzleIngestionStore(
     },
 
     async updateJobScores(updates) {
-      await mapWithConcurrency(
-        updates,
-        JOB_SCORE_UPDATE_CONCURRENCY,
-        async (item) => {
-          await db
-            .update(jobs)
-            .set({
-              freshnessScore: item.freshnessScore,
-              rankScore: item.rankScore,
-            })
-            .where(eq(jobs.id, item.id));
-        },
-      );
+      if (updates.length === 0) {
+        return;
+      }
+
+      const SCORE_BATCH_SIZE = 200;
+      for (let i = 0; i < updates.length; i += SCORE_BATCH_SIZE) {
+        const chunk = updates.slice(i, i + SCORE_BATCH_SIZE);
+        const valuesSql = sql.join(
+          chunk.map(
+            (item) =>
+              sql`(${item.id}::uuid, ${item.freshnessScore}::smallint, ${item.rankScore}::real)`,
+          ),
+          sql`, `,
+        );
+
+        await db.execute(sql`
+          UPDATE ${jobs} AS j
+          SET
+            freshness_score = v.freshness_score,
+            rank_score = v.rank_score
+          FROM (VALUES ${valuesSql}) AS v(id, freshness_score, rank_score)
+          WHERE j.id = v.id
+        `);
+      }
     },
   };
 }

@@ -17,9 +17,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Frame & Prompt — Creative & AI Job Discovery",
+  title: "Frame & Prompt — Video, Creator & Social Roles",
   description:
-    "Discover vetted video editing, creative production, social media, and AI-enabled roles directly from studio and company boards.",
+    "Focused job index for AI video editors, video editors, reel creators, content creators, social media & marketing managers, and photographers.",
 };
 
 export default function RootLayout({
@@ -32,7 +32,7 @@ export default function RootLayout({
       lang="en"
       className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#FAF9F6] font-sans text-[#141413] antialiased">
+      <body className="min-h-screen bg-[#F8FAFC] font-sans text-[#0F172A] antialiased">
         {children}
       </body>
     </html>

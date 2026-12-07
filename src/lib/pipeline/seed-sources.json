@@ -88,13 +88,24 @@
     "isActive": true
   },
   {
-    "name": "Figma",
+    "name": "InMobi",
     "connectorType": "greenhouse",
     "priorityTier": 1,
     "config": {
-      "boardToken": "figma",
-      "companyName": "Figma",
-      "companyWebsite": "https://www.figma.com"
+      "boardToken": "inmobi",
+      "companyName": "InMobi",
+      "companyWebsite": "https://www.inmobi.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Glance",
+    "connectorType": "greenhouse",
+    "priorityTier": 1,
+    "config": {
+      "boardToken": "glance",
+      "companyName": "Glance",
+      "companyWebsite": "https://glance.com"
     },
     "isActive": true
   },
@@ -117,6 +128,50 @@
       "company": "spotify",
       "companyName": "Spotify",
       "companyWebsite": "https://www.spotify.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Pocket FM",
+    "connectorType": "lever",
+    "priorityTier": 1,
+    "config": {
+      "company": "pocketfm",
+      "companyName": "Pocket FM",
+      "companyWebsite": "https://pocketfm.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "CRED",
+    "connectorType": "lever",
+    "priorityTier": 1,
+    "config": {
+      "company": "cred",
+      "companyName": "CRED",
+      "companyWebsite": "https://cred.club"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Meesho",
+    "connectorType": "lever",
+    "priorityTier": 1,
+    "config": {
+      "company": "meesho",
+      "companyName": "Meesho",
+      "companyWebsite": "https://www.meesho.com"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Paytm",
+    "connectorType": "lever",
+    "priorityTier": 1,
+    "config": {
+      "company": "paytm",
+      "companyName": "Paytm",
+      "companyWebsite": "https://paytm.com"
     },
     "isActive": true
   },
@@ -174,6 +229,47 @@
     "config": {
       "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
       "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy - India",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "geo": "india",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy - APAC",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "geo": "apac",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Remote First Jobs - Marketing",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://remotefirstjobs.com/rss/jobs/marketing.rss"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas",
+    "connectorType": "himalayas",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api",
+      "limit": 50
     },
     "isActive": true
   }

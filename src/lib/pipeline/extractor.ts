@@ -186,18 +186,31 @@ const GEMINI_JOB_RESPONSE_SCHEMA: Schema = {
   ],
 };
 
-const SYSTEM_INSTRUCTION = `You extract structured job metadata for a creative production job board focused on AI Video Editors, Video Editors, Social Media Managers, Photographers, and Content/UGC Creators.
+const SYSTEM_INSTRUCTION = `You extract structured job metadata for a focused job discovery board serving AI Video Editors, Video Editors, Content Creators, Social Media & Marketing Managers, and Photographers.
 
 Follow these strict classification rules:
-1. isRelevantCreativeRole: Set true ONLY if the job is a hands-on creative production, editing, photography, social media, or content creation role. Set false for sales (e.g. Account Executive, SDR, Sales Representative), software/ML/platform engineering, recruiting, customer support, or operations roles—even if they sell AI products to video editors or work at an AI creative startup.
-2. aiMentionSource:
+1. isRelevantCreativeRole: Set true ONLY if the job directly involves one or more of these connected areas:
+   - AI video editing or AI video/image content generation (Runway, Kling, Sora, HeyGen, Veo, Pika, ComfyUI, Midjourney, Flux, CapCut, etc.)
+   - Video editing, reel/shorts creation (Instagram Reels, YouTube Shorts, TikTok), video production, videography, or motion graphics for video/ads
+   - Content creation, UGC creation, or visual content generation
+   - Social media management, social page handling, influencer/creator marketing, digital/growth/performance/brand marketing focused on content, reels, or campaigns
+   - Photography, photo editing, or visual retouching
+   Set FALSE for unrelated roles: UI/UX or software Product Designers, Design Systems engineers, software/ML/platform engineers, sales reps (Account Executive, SDR), customer support/escalations, recruiting, finance, legal, or general operations—even if they work at an AI creative startup.
+2. roleCategory:
+   - "ai_video_editor" for AI video editors, AI video generation specialists, or video/reel editors heavily using generative AI video tools.
+   - "video_editor" for video editors, reels/shorts editors, videographers, video producers, or motion video editors.
+   - "content_creator" for content creators, UGC creators, or hands-on content generation roles.
+   - "social_media_manager" for social media managers, social page handlers, community/influencer marketing, or digital/brand/growth/performance marketing managers.
+   - "photographer" for photographers, photo editors, and retouchers.
+   - "other_creative" ONLY if it spans multiple of the above without fitting one cleanly (avoid using this for generic UI/product design).
+3. aiMentionSource:
    - "title" if AI or generative AI creative tools are explicitly referenced in the job title.
    - "description_only" if the title does not mention AI, but the description or tags mention generative AI tools/workflows (e.g. Runway, HeyGen, ComfyUI, Midjourney, Kling, Sora, ElevenLabs, Veo, Flux).
    - "none" if no AI tools or AI workflows are mentioned anywhere.
-3. aiTools: Extract specific named AI creative tools mentioned in the job (e.g. Runway, ComfyUI, Midjourney, HeyGen, ElevenLabs, Kling, Sora, Veo, Flux, Pika, Synthesia, Descript, Adobe Firefly, CapCut, Luma Dream Machine, Opus Clip). Do not invent tools not mentioned.
-4. regionTags: Concise normalized tags such as "US", "UK", "EU", "Canada", "APAC", "Global Remote", or city/country names when specified.
-5. relevanceScore: Integer from 0 to 100 reflecting how well the role fits creative production with AI workflows (90-100 for core AI/creative production roles using AI tools; 60-85 for traditional creative production roles; 0-25 if irrelevant).
-6. summary: 1-2 concise, factual sentences summarizing the role and AI/creative focus.`;
+4. aiTools: Extract specific named AI & creative tools mentioned in the job (e.g. Runway, ComfyUI, Midjourney, HeyGen, ElevenLabs, Kling, Sora, Veo, Flux, Pika, Synthesia, Descript, Adobe Firefly, CapCut, Luma Dream Machine, Opus Clip, Premiere Pro, After Effects, DaVinci Resolve). Do not invent tools not mentioned.
+5. regionTags: Concise normalized tags such as "India", "US", "UK", "EU", "Canada", "APAC", "Global Remote", or city/country names when specified. Always include "India" if the role is based in India (e.g. Bengaluru, Bangalore, Mumbai, Delhi, NCR, Gurugram, Gurgaon, Noida, Hyderabad, Pune, Chennai, Kolkata) or explicitly accepts applicants in India / pays INR.
+6. relevanceScore: Integer from 0 to 100 leaning toward hands-on Video Editing & AI Video Generation (90-100 for AI Video Editors, Video Generation, and Video/Reel Editors; 75-89 for Content Creators, Social Media & Marketing Managers, and Photographers; 0-25 if irrelevant).
+7. summary: 1-2 concise, factual sentences summarizing the role and key tools/deliverables.`;
 
 const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const NON_TRANSIENT_HTTP_STATUSES = new Set([400, 401, 403, 404, 422]);
@@ -277,6 +290,35 @@ function normalizeSalaryValue(val: number | null): number | null {
   return rounded > 0 ? rounded : null;
 }
 
+const INDIA_SIGNAL_REGEX =
+  /\b(?:india|bengaluru|bangalore|mumbai|new\s+delhi|delhi\s*ncr|delhi|gurugram|gurgaon|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|kochi|chandigarh|indore|inr|ist)\b|₹/i;
+
+function enrichRegionTags(
+  tags: string[],
+  locationRaw: string | null,
+  listing: RawJobListing,
+): string[] {
+  const normalized = normalizeStringList(tags);
+  const hasIndiaTag = normalized.some((t) => t.toLowerCase() === "india");
+  if (!hasIndiaTag) {
+    const locationBlob = [
+      locationRaw ?? "",
+      listing.locationRaw ?? "",
+      listing.title,
+      ...(listing.tags ?? []),
+    ].join(" ");
+    if (
+      INDIA_SIGNAL_REGEX.test(locationBlob) ||
+      /\b(?:based\s+in\s+india|hiring\s+in\s+india|remote\s*[-–—]?\s*india|india\s+remote)\b/i.test(
+        listing.descriptionText.slice(0, 2_000),
+      )
+    ) {
+      normalized.push("India");
+    }
+  }
+  return normalized;
+}
+
 function normalizeExtractedData(
   parsed: ExtractedJobData,
   listing: RawJobListing,
@@ -302,7 +344,7 @@ function normalizeExtractedData(
     salaryMin,
     salaryMax,
     salaryCurrency,
-    regionTags: normalizeStringList(parsed.regionTags),
+    regionTags: enrichRegionTags(parsed.regionTags, locationRaw, listing),
     aiTools: normalizeAiTools(parsed.aiTools),
     requirements: normalizeStringList(parsed.requirements),
     summary: parsed.summary.trim(),

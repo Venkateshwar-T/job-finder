@@ -449,4 +449,25 @@ describe("extractJobWithGemini", () => {
       vi.useRealTimers();
     }
   });
+
+  it("auto-enriches regionTags with 'India' when Indian cities, country, or INR appear", async () => {
+    const client = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify(
+        makeValidPayload({
+          locationRaw: "Bengaluru / Remote",
+          regionTags: ["APAC"],
+        }),
+      ),
+    }));
+
+    const result = await extractJobWithGemini(
+      makeListing({
+        title: "Senior Reels Video Editor",
+        locationRaw: "Bengaluru, India",
+      }),
+      { client, retryDelayMs: 0 },
+    );
+
+    expect(result.regionTags).toEqual(["APAC", "India"]);
+  });
 });

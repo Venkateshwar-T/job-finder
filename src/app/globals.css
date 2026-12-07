@@ -7,13 +7,13 @@
 
 @layer base {
   html {
-    background-color: #faf9f6;
-    color: #141413;
+    background-color: #f8fafc;
+    color: #0f172a;
   }
 
   ::selection {
-    background-color: rgba(184, 74, 39, 0.16);
-    color: #141413;
+    background-color: rgba(29, 78, 216, 0.14);
+    color: #0f172a;
   }
 }
 
@@ -24,4 +24,14 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

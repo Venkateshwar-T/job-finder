@@ -37,13 +37,14 @@ function makeJob(overrides: Partial<PublicJobSummary> = {}): PublicJobSummary {
 }
 
 describe("JobCard", () => {
-  it('renders "AI in Description" badge when aiMentionSource is "description_only" and omits it when "none"', () => {
+  it("omits legacy AI-in-Description and Sparkles slop markup cleanly", () => {
     const hiddenAiHtml = renderToStaticMarkup(
       createElement(JobCard, {
         job: makeJob({ aiMentionSource: "description_only" }),
       }),
     );
-    expect(hiddenAiHtml).toContain("AI in Description");
+    expect(hiddenAiHtml).not.toContain("AI in Description");
+    expect(hiddenAiHtml).not.toContain("lucide-sparkles");
 
     const noneHtml = renderToStaticMarkup(
       createElement(JobCard, {
@@ -51,6 +52,7 @@ describe("JobCard", () => {
       }),
     );
     expect(noneHtml).not.toContain("AI in Description");
+    expect(noneHtml).not.toContain("lucide-sparkles");
   });
 
   it("renders up to 4 AI tool chips and a +N overflow badge when more than 4 tools exist", () => {
@@ -106,12 +108,21 @@ describe("JobCard", () => {
     );
     expect(hourlyHtml).toContain("$45–$65 / hr");
 
+    expect(
+      formatSalary({
+        min: 1200000,
+        max: 1800000,
+        currency: "INR",
+        period: "year",
+      }),
+    ).toBe("₹1200k–₹1800k / yr");
+
     const undisclosedHtml = renderToStaticMarkup(
       createElement(JobCard, {
         job: makeJob({ salary: null }),
       }),
     );
-    expect(undisclosedHtml).toContain("Salary undisclosed");
+    expect(undisclosedHtml).not.toContain("Salary undisclosed");
   });
 
   it("never renders internal source attribution strings and includes direct outbound apply link", () => {
@@ -130,7 +141,7 @@ describe("JobCard", () => {
     expect(html).not.toMatch(/Greenhouse/i);
     expect(html).not.toMatch(/RemoteOK/i);
 
-    expect(html).toContain("Apply on Company Site");
+    expect(html).toContain(">Apply<");
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain('href="https://ateliermotion.co/careers/senior-brand-video-editor"');

@@ -87,6 +87,7 @@ const SAMPLE_DETAIL: PublicJobDetail = {
 const SAMPLE_META: PublicMeta = {
   totalActive: 42,
   hiddenAiCount: 15,
+  indiaCount: 9,
   roleCategories: {
     video_editor: 20,
     ai_video_editor: 12,
@@ -171,7 +172,7 @@ describe("public /api/v1 REST endpoints", () => {
         "base64url",
       );
       const request = new NextRequest(
-        `http://localhost:3000/api/v1/jobs?q=%20runway%20&category=video_editor,ai_video_editor&workMode=remote&workMode=hybrid&employmentType=full_time&experienceLevel=senior&aiOnly=true&hasSalary=false&aiTool=Runway&postedWithin=7d&cursor=${validCursor}`,
+        `http://localhost:3000/api/v1/jobs?q=%20runway%20&category=video_editor,ai_video_editor&workMode=remote&workMode=hybrid&employmentType=full_time&experienceLevel=senior&region=india&aiOnly=true&hasSalary=false&aiTool=Runway&postedWithin=7d&cursor=${validCursor}`,
       );
       const response = await getJobs(request);
 
@@ -182,6 +183,7 @@ describe("public /api/v1 REST endpoints", () => {
         workMode: ["remote", "hybrid"],
         employmentType: ["full_time"],
         experienceLevel: ["senior"],
+        region: "india",
         aiOnly: true,
         hasSalary: false,
         aiTool: "Runway",
@@ -223,6 +225,7 @@ describe("public /api/v1 REST endpoints", () => {
       ["workMode=telepathic", "invalid workMode token"],
       ["employmentType=intern", "invalid employmentType token"],
       ["experienceLevel=executive", "invalid experienceLevel token"],
+      ["region=mars", "invalid region enum"],
       ["aiOnly=maybe", "invalid aiOnly boolean"],
       ["hiddenAiOnly=1", "invalid hiddenAiOnly boolean"],
       ["hasSalary=yes", "invalid hasSalary boolean"],

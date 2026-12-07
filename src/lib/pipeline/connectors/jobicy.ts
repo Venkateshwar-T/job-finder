@@ -40,9 +40,13 @@ function buildJobicyUrl(config: Record<string, unknown>): string {
   const url = new URL(customUrl ?? DEFAULT_JOBICY_API_URL);
 
   const tag = asNonEmptyString(config.tag);
+  const geo = asNonEmptyString(config.geo);
   const count = config.count;
   if (tag && !url.searchParams.has("tag")) {
     url.searchParams.set("tag", tag);
+  }
+  if (geo && !url.searchParams.has("geo")) {
+    url.searchParams.set("geo", geo);
   }
   if (typeof count === "number" && count > 0 && !url.searchParams.has("count")) {
     url.searchParams.set("count", String(count));

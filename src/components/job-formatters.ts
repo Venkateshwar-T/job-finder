@@ -2,9 +2,9 @@ import type {
   PublicJobDetail,
   PublicJobSummary,
   PublicSalary,
+  RegionFilter,
 } from "@/db/queries";
 import type {
-  AiMentionSource,
   EmploymentType,
   ExperienceLevel,
   RoleCategory,
@@ -23,20 +23,20 @@ export type PublicJobDetailData = Omit<PublicJobDetail, "postedAt" | "firstSeenA
 };
 
 export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
-  ai_video_editor: "AI Video Editor",
-  video_editor: "Video Editor",
-  social_media_manager: "Social Media Manager",
-  photographer: "Photographer",
-  content_creator: "Content Creator",
-  other_creative: "Other Creative",
+  ai_video_editor: "AI Video & Gen",
+  video_editor: "Video & Reels",
+  content_creator: "Content Creators",
+  social_media_manager: "Social & Marketing",
+  photographer: "Photography",
+  other_creative: "Creative & Production",
 };
 
 export const ROLE_CATEGORY_ORDER: RoleCategory[] = [
   "ai_video_editor",
   "video_editor",
+  "content_creator",
   "social_media_manager",
   "photographer",
-  "content_creator",
   "other_creative",
 ];
 
@@ -44,7 +44,7 @@ export const WORK_MODE_LABELS: Record<WorkMode, string> = {
   remote: "Remote",
   hybrid: "Hybrid",
   onsite: "On-site",
-  unknown: "Flexible / Unspecified",
+  unknown: "Flexible",
 };
 
 export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
@@ -72,8 +72,8 @@ export const POSTED_WITHIN_OPTIONS = [
 ] as const;
 
 export const SORT_OPTIONS = [
-  { value: "relevant", label: "Most Relevant" },
-  { value: "fresh", label: "Most Recent" },
+  { value: "relevant", label: "Best Match" },
+  { value: "fresh", label: "Newest First" },
   { value: "salary", label: "Highest Salary" },
 ] as const;
 
@@ -81,6 +81,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: "$",
   EUR: "€",
   GBP: "£",
+  INR: "₹",
   CAD: "CA$",
   AUD: "A$",
 };
@@ -195,16 +196,6 @@ export function formatExperienceLevel(level: ExperienceLevel): string {
   return EXPERIENCE_LEVEL_LABELS[level] ?? "Level unspecified";
 }
 
-export function formatAiMentionLabel(source: AiMentionSource): string | null {
-  if (source === "description_only") {
-    return "AI in Description";
-  }
-  if (source === "title") {
-    return "AI-Native Role";
-  }
-  return null;
-}
-
 export function getCompanyInitials(companyName: string): string {
   const words = companyName
     .trim()
@@ -231,11 +222,10 @@ export function getSafeExternalUrl(url: string | null | undefined): string | nul
 export interface JobBoardFilters {
   q: string;
   category: RoleCategory | "";
+  region: RegionFilter | "";
   workMode: WorkMode | "";
   employmentType: EmploymentType | "";
   experienceLevel: ExperienceLevel | "";
-  aiOnly: boolean;
-  hiddenAiOnly: boolean;
   aiTool: string;
   hasSalary: boolean;
   postedWithin: "" | "24h" | "3d" | "7d" | "30d";
@@ -245,29 +235,33 @@ export interface JobBoardFilters {
 export const DEFAULT_FILTERS: JobBoardFilters = {
   q: "",
   category: "",
+  region: "",
   workMode: "",
   employmentType: "",
   experienceLevel: "",
-  aiOnly: false,
-  hiddenAiOnly: false,
   aiTool: "",
   hasSalary: false,
   postedWithin: "",
   sort: "relevant",
 };
 
+export function countSecondaryFilters(filters: JobBoardFilters): number {
+  let count = 0;
+  if (filters.workMode) count += 1;
+  if (filters.employmentType) count += 1;
+  if (filters.experienceLevel) count += 1;
+  if (filters.aiTool) count += 1;
+  if (filters.hasSalary) count += 1;
+  if (filters.postedWithin) count += 1;
+  return count;
+}
+
 export function hasActiveFilters(filters: JobBoardFilters): boolean {
   return (
     filters.q.trim().length > 0 ||
     filters.category !== "" ||
-    filters.workMode !== "" ||
-    filters.employmentType !== "" ||
-    filters.experienceLevel !== "" ||
-    filters.aiOnly ||
-    filters.hiddenAiOnly ||
-    filters.aiTool !== "" ||
-    filters.hasSalary ||
-    filters.postedWithin !== "" ||
+    filters.region !== "" ||
+    countSecondaryFilters(filters) > 0 ||
     filters.sort !== "relevant"
   );
 }
@@ -280,11 +274,10 @@ export function buildJobsApiSearchParams(
   const q = filters.q.trim();
   if (q) params.set("q", q);
   if (filters.category) params.set("category", filters.category);
+  if (filters.region) params.set("region", filters.region);
   if (filters.workMode) params.set("workMode", filters.workMode);
   if (filters.employmentType) params.set("employmentType", filters.employmentType);
   if (filters.experienceLevel) params.set("experienceLevel", filters.experienceLevel);
-  if (filters.aiOnly) params.set("aiOnly", "true");
-  if (filters.hiddenAiOnly) params.set("hiddenAiOnly", "true");
   if (filters.aiTool) params.set("aiTool", filters.aiTool);
   if (filters.hasSalary) params.set("hasSalary", "true");
   if (filters.postedWithin) params.set("postedWithin", filters.postedWithin);

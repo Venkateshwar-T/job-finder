@@ -15,19 +15,18 @@ const CREATIVE_ROLE_RULES: SignalRule[] = [
   { label: "davinci resolve", pattern: /\bdavinci\s+resolve\b/i },
   { label: "final cut", pattern: /\bfinal\s+cut(?:\s+pro)?\b/i },
   { label: "short-form video", pattern: /\b(?:reels|youtube\s+shorts|tiktok\s+editor|youtube\s+editor|short[-\s]?form\s+(?:video|content|editor))\b/i },
-  { label: "social media manager", pattern: /\bsocial\s+media\s+(?:manager|strategist|coordinator|specialist|lead|director|producer|creator)\b/i },
-  { label: "content creator", pattern: /\b(?:content|ugc|digital)\s+creator\b/i },
+  { label: "social media manager", pattern: /\bsocial\s+media\s+(?:manager|strategist|coordinator|specialist|lead|director|producer|creator|executive|handler)\b/i },
+  { label: "marketing manager", pattern: /\b(?:digital|social|content|brand|growth|performance|influencer|creative)\s+marketing\s+(?:manager|lead|strategist|specialist|director|executive)\b/i },
+  { label: "content creator", pattern: /\b(?:content|ugc|digital|video)\s+(?:creator|creation|generator|generation)\b/i },
   { label: "ugc strategist", pattern: /\bugc\s+(?:strategist|specialist|editor|producer)\b/i },
   { label: "photographer", pattern: /\b(?:photographer|photo\s+editor|photo\s+retoucher|retoucher|photography)\b/i },
-  { label: "creative producer", pattern: /\bcreative\s+(?:producer|director)\b/i },
+  { label: "creative producer", pattern: /\bcreative\s+(?:producer|director|strategist)\b/i },
   { label: "creator in residence", pattern: /\bcreator\s+in\s+residence\b/i },
   { label: "video strategist", pattern: /\bvideo\s+strategist\b/i },
   { label: "motion designer", pattern: /\bmotion\s+(?:designer|graphics|artist)\b/i },
   { label: "creative technologist", pattern: /\bcreative\s+technologist\b/i },
   { label: "videographer", pattern: /\b(?:videographer|cinematographer|filmmaker|colorist)\b/i },
   { label: "animator", pattern: /\b(?:2d|3d|character)?\s*animator\b/i },
-  { label: "multimedia designer", pattern: /\bmultimedia\s+(?:designer|producer|specialist)\b/i },
-  { label: "podcast/audio editor", pattern: /\b(?:podcast|audio)\s+editor\b/i },
 ];
 
 const AI_CREATIVE_TOOL_RULES: SignalRule[] = [
@@ -72,14 +71,19 @@ const HARD_EXCLUDE_RULES: SignalRule[] = [
       /\b(?:research\s+scientist|applied\s+(?:research\s+)?scientist|data\s+scientist|hardware\s+physicist|research\s+intern)\b/i,
   },
   {
+    label: "product/ui-ux design",
+    pattern:
+      /\b(?:product\s+designer|ui\/?ux\s+designer|ux\s+designer|design\s+systems|designer\s+advocates|industrial\s+designer)\b/i,
+  },
+  {
     label: "product/legal/finance/ops",
     pattern:
-      /\b(?:product\s+manager|privacy\s+counsel|commercial\s+counsel|legal\s+operations|billing\s+operations|revenue\s+operations|deal\s+operations|company\s+operations|equity\s+administrator|finance\s+systems|qa\s+analyst|engineering\s+manager|talent\s+partner|technical\s+recruiter|gtm\s+systems\s+architect)\b/i,
+      /\b(?:product\s+manager|privacy\s+counsel|commercial\s+counsel|legal\s+operations|billing\s+operations|revenue\s+operations|deal\s+operations|company\s+operations|equity\s+administrator|finance\s+systems|qa\s+analyst|engineering\s+manager|talent\s+partner|technical\s+recruiter|gtm\s+systems\s+architect|taxation)\b/i,
   },
   {
     label: "sales/account/cs",
     pattern:
-      /\b(?:account\s+executive|account\s+manager|account\s+management|customer\s+success|sales\s+development|sales\s+lead|partner\s+manager|partnerships\s+lead|deployment\s+strategist|adoption\s+strategist)\b/i,
+      /\b(?:account\s+executive|account\s+manager|account\s+management|customer\s+success|sales\s+development|sales\s+lead|partner\s+manager|partnerships\s+lead|deployment\s+strategist|adoption\s+strategist|social\s+cst|escalations|telco|business\s+development)\b/i,
   },
   { label: "medical/nursing", pattern: /\b(?:registered\s+nurse|nurse\s+practitioner|nursing|physician|pharmacist)\b/i },
   { label: "accounting", pattern: /\b(?:accountant|bookkeeper|certified\s+public\s+accountant|\bcpa\b|tax\s+manager)\b/i },
@@ -93,6 +97,24 @@ function stripHtmlOnce(html: string): string {
   const $ = cheerio.load(html);
   $("script, style, noscript, svg, template").remove();
   $("br").replaceWith("\n");
+  $("h1, h2").each((_, el) => {
+    const headingText = $(el).text().replace(/\s+/g, " ").trim();
+    if (headingText) {
+      $(el).replaceWith(`\n\n## ${headingText}\n\n`);
+    }
+  });
+  $("h3, h4, h5, h6").each((_, el) => {
+    const headingText = $(el).text().replace(/\s+/g, " ").trim();
+    if (headingText) {
+      $(el).replaceWith(`\n\n### ${headingText}\n\n`);
+    }
+  });
+  $("li").each((_, el) => {
+    const itemText = $(el).text().replace(/\s+/g, " ").trim();
+    if (itemText) {
+      $(el).replaceWith(`\n- ${itemText}\n`);
+    }
+  });
   $(BLOCK_TAGS).each((_, el) => {
     $(el).prepend("\n").append("\n");
   });

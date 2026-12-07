@@ -36,8 +36,8 @@ describe("computeFreshnessScore", () => {
 });
 
 describe("computeRankScore", () => {
-  it("applies exact weighted formula and aiSignalBoost tiers", () => {
-    // description_only -> aiSignalBoost = 100
+  it("applies exact weighted formula, aiSignalBoost tiers, and video-first category boost", () => {
+    // description_only -> aiSignalBoost = 100, video_editor -> +12 boost
     expect(
       computeRankScore({
         relevanceScore: 80,
@@ -47,9 +47,9 @@ describe("computeRankScore", () => {
         aiToolsCount: 2,
         hasSalary: false,
       }),
-    ).toBe(91); // 80*0.45 (36) + 100*0.40 (40) + 100*0.15 (15) = 91
+    ).toBe(103); // 80*0.45 (36) + 100*0.40 (40) + 100*0.15 (15) + 12 = 103
 
-    // ai_video_editor roleCategory -> aiSignalBoost = 100 even when aiMentionSource is title
+    // ai_video_editor roleCategory -> aiSignalBoost = 100, +15 boost, +5 salary
     expect(
       computeRankScore({
         relevanceScore: 80,
@@ -59,9 +59,9 @@ describe("computeRankScore", () => {
         aiToolsCount: 1,
         hasSalary: true,
       }),
-    ).toBe(96); // 36 + 40 + 15 + 5 = 96
+    ).toBe(111); // 36 + 40 + 15 + 5 + 15 = 111
 
-    // title (non ai_video_editor) -> aiSignalBoost = 90
+    // title (non ai_video_editor) -> aiSignalBoost = 90, content_creator -> +5 boost
     expect(
       computeRankScore({
         relevanceScore: 80,
@@ -71,9 +71,9 @@ describe("computeRankScore", () => {
         aiToolsCount: 1,
         hasSalary: false,
       }),
-    ).toBe(89.5); // 36 + 40 + 13.5 = 89.5
+    ).toBe(94.5); // 36 + 40 + 13.5 + 5 = 94.5
 
-    // aiToolsCount > 0 with aiMentionSource === "none" -> aiSignalBoost = 80
+    // aiToolsCount > 0 with aiMentionSource === "none" -> aiSignalBoost = 80, video_editor -> +12
     expect(
       computeRankScore({
         relevanceScore: 80,
@@ -83,9 +83,9 @@ describe("computeRankScore", () => {
         aiToolsCount: 1,
         hasSalary: false,
       }),
-    ).toBe(88); // 36 + 40 + 12 = 88
+    ).toBe(100); // 36 + 40 + 12 + 12 = 100
 
-    // none with 0 tools -> aiSignalBoost = 25
+    // none with 0 tools -> aiSignalBoost = 25, photographer -> +2 boost
     expect(
       computeRankScore({
         relevanceScore: 80,
@@ -95,7 +95,37 @@ describe("computeRankScore", () => {
         aiToolsCount: 0,
         hasSalary: false,
       }),
-    ).toBe(79.75); // 36 + 40 + 3.75 = 79.75
+    ).toBe(81.75); // 36 + 40 + 3.75 + 2 = 81.75
+  });
+
+  it("prioritizes video editing & AI video generation roles above non-video creative categories", () => {
+    const aiVideo = computeRankScore({
+      relevanceScore: 85,
+      freshnessScore: 85,
+      aiMentionSource: "title",
+      roleCategory: "ai_video_editor",
+      aiToolsCount: 1,
+      hasSalary: false,
+    });
+    const videoEditor = computeRankScore({
+      relevanceScore: 85,
+      freshnessScore: 85,
+      aiMentionSource: "description_only",
+      roleCategory: "video_editor",
+      aiToolsCount: 1,
+      hasSalary: false,
+    });
+    const otherCreative = computeRankScore({
+      relevanceScore: 85,
+      freshnessScore: 85,
+      aiMentionSource: "description_only",
+      roleCategory: "other_creative",
+      aiToolsCount: 1,
+      hasSalary: false,
+    });
+
+    expect(aiVideo).toBeGreaterThan(videoEditor);
+    expect(videoEditor).toBeGreaterThan(otherCreative);
   });
 
   it("ranks hidden-AI jobs above equivalent traditional jobs and adds +5 for salary disclosure", () => {

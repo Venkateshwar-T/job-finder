@@ -1,6 +1,7 @@
 import type { ConnectorType, SourceConnector } from "../types";
 import { ashbyConnector } from "./ashby";
 import { greenhouseConnector } from "./greenhouse";
+import { himalayasConnector } from "./himalayas";
 import { htmlBoardConnector } from "./html-board";
 import { jobicyConnector } from "./jobicy";
 import { leverConnector } from "./lever";
@@ -17,6 +18,7 @@ const CONNECTOR_REGISTRY: Record<ConnectorType, SourceConnector> = {
   weworkremotely: weworkremotelyConnector,
   remotive: remotiveConnector,
   jobicy: jobicyConnector,
+  himalayas: himalayasConnector,
   rss: rssConnector,
   html_board: htmlBoardConnector,
 };
@@ -32,6 +34,7 @@ export function getConnector(type: ConnectorType): SourceConnector {
 export {
   ashbyConnector,
   greenhouseConnector,
+  himalayasConnector,
   htmlBoardConnector,
   jobicyConnector,
   leverConnector,
