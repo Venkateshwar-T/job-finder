@@ -97,8 +97,8 @@ export function FilterBar({
       className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md"
     >
       <div className="mx-auto max-w-5xl px-4 pt-2.5 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full shrink-0 sm:w-[270px] md:w-[300px]">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
               aria-hidden="true"
@@ -131,59 +131,61 @@ export function FilterBar({
             )}
           </div>
 
-          <div
-            role="group"
-            aria-label="Region filter"
-            className="inline-flex h-9 items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
-          >
-            {regionOptions.map((option) => {
-              const isSelected = filters.region === option.value;
-              return (
-                <button
-                  key={option.value || "all"}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onUpdateFilters({ region: option.value })}
-                  className={`inline-flex h-7.5 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                    isSelected
-                      ? "bg-[#0F172A] text-white shadow-xs"
-                      : "text-[#475569] hover:text-[#0F172A]"
-                  }`}
-                >
-                  <span>{option.label}</span>
-                  {option.count !== undefined ? (
-                    <span
-                      className={`font-mono text-[10px] tabular-nums ${
-                        isSelected ? "text-white/80" : "text-[#64748B]"
-                      }`}
-                    >
-                      {option.count}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="relative inline-flex items-center">
-            <select
-              aria-label="Sort roles"
-              value={filters.sort}
-              onChange={(event) =>
-                onUpdateFilters({ sort: event.target.value as JobBoardFilters["sort"] })
-              }
-              className="h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none"
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Region filter"
+              className="inline-flex h-9 items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
             >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
-              aria-hidden="true"
-            />
+              {regionOptions.map((option) => {
+                const isSelected = filters.region === option.value;
+                return (
+                  <button
+                    key={option.value || "all"}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onUpdateFilters({ region: option.value })}
+                    className={`inline-flex h-7.5 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
+                      isSelected
+                        ? "bg-[#0F172A] text-white shadow-xs"
+                        : "text-[#475569] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    <span>{option.label}</span>
+                    {option.count !== undefined ? (
+                      <span
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isSelected ? "text-white/80" : "text-[#64748B]"
+                        }`}
+                      >
+                        {option.count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative inline-flex items-center">
+              <select
+                aria-label="Sort roles"
+                value={filters.sort}
+                onChange={(event) =>
+                  onUpdateFilters({ sort: event.target.value as JobBoardFilters["sort"] })
+                }
+                className="h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         </div>
 

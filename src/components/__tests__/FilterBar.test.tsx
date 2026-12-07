@@ -60,7 +60,7 @@ describe("FilterBar", () => {
     expect(indiaHtml).toContain("appearance-none");
     expect(indiaHtml).toContain("pr-8");
     expect(indiaHtml).toContain("right-2.5");
-    expect(indiaHtml).toContain("sm:w-[270px] md:w-[300px]");
+    expect(indiaHtml).toContain("min-w-0 flex-1");
     expect(indiaHtml).toContain('placeholder="Search roles, companies, or tools..."');
 
     expect(indiaHtml).not.toContain("All Work Modes");
