@@ -417,6 +417,12 @@ function isTransientError(error: unknown): boolean {
     return false;
   }
 
+  // Daily free-tier quota exhaustion (RequestsPerDay / retries hours away)
+  // will not recover within a worker run, so fail fast instead of sleeping 65s per job.
+  if (/GenerateRequestsPerDay|requests?\s+per\s+day\s+limit/i.test(message)) {
+    return false;
+  }
+
   return (
     /\b(?:408|429|500|502|503|504)\b/.test(message) ||
     /(?:rate\s*limit|too\s*many\s*requests|resource\s*exhausted|unavailable|timeout|timed\s*out|econnreset|econnrefused|etimedout|fetch\s*failed|network)/i.test(

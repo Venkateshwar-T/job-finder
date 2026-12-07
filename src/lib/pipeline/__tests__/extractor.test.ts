@@ -470,4 +470,17 @@ describe("extractJobWithGemini", () => {
 
     expect(result.regionTags).toEqual(["APAC", "India"]);
   });
+
+  it("fails fast on daily free-tier RPD quota exhaustion without retrying", async () => {
+    const client = vi.fn<GeminiGenerateFn>(async () => {
+      throw new Error(
+        '{"error":{"code":429,"message":"Generate content requests per day limit exceeded on Free Tier. Please retry in 13h6m.","status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"47175s"}]}}',
+      );
+    });
+
+    await expect(
+      extractJobWithGemini(makeListing(), { client, maxRetries: 2, retryDelayMs: 0 }),
+    ).rejects.toThrow(/non-retryable error/i);
+    expect(client).toHaveBeenCalledTimes(1);
+  });
 });
