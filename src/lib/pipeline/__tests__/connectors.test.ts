@@ -665,6 +665,71 @@ describe("source connectors", () => {
       salaryCurrencyHint: "INR",
       salaryPeriodHint: "year",
     });
+
+    const pagedFetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                guid: "page-1-a",
+                title: "Video Editor 1",
+                applicationLink: "https://himalayas.app/jobs/1",
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                guid: "page-1-a",
+                title: "Duplicate On Page 2",
+                applicationLink: "https://himalayas.app/jobs/1",
+              },
+              {
+                guid: "page-2-b",
+                title: "Reels Editor 2",
+                applicationLink: "https://himalayas.app/jobs/2",
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ jobs: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", pagedFetchMock);
+
+    const pagedListings = await getConnector("himalayas").fetchListings(
+      makeSource("himalayas", {
+        feedUrl: "https://himalayas.app/jobs/api/search?q=reels",
+        maxPages: 4,
+      }),
+    );
+
+    expect(pagedFetchMock).toHaveBeenCalledTimes(3);
+    expect(pagedFetchMock.mock.calls[0]?.[0]).toBe(
+      "https://himalayas.app/jobs/api/search?q=reels&page=1",
+    );
+    expect(pagedFetchMock.mock.calls[1]?.[0]).toBe(
+      "https://himalayas.app/jobs/api/search?q=reels&page=2",
+    );
+    expect(pagedFetchMock.mock.calls[2]?.[0]).toBe(
+      "https://himalayas.app/jobs/api/search?q=reels&page=3",
+    );
+    expect(pagedListings.map((l) => l.title)).toEqual([
+      "Video Editor 1",
+      "Reels Editor 2",
+    ]);
   });
 
   it("throws a descriptive error when an upstream feed returns a non-OK HTTP status", async () => {

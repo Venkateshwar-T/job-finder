@@ -270,7 +270,38 @@
     "connectorType": "rss",
     "priorityTier": 3,
     "config": {
-      "feedUrl": "https://remotefirstjobs.com/rss/jobs/marketing.rss"
+      "feedUrl": "https://remotefirstjobs.com/rss/jobs/marketing.rss",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobscollider - Marketing",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobscollider.com/remote-marketing-jobs.rss",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobscollider - Design",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobscollider.com/remote-design-jobs.rss",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "RealWorkFromAnywhere",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://www.realworkfromanywhere.com/rss.xml",
+      "workModeHint": "remote"
     },
     "isActive": true
   },
@@ -289,7 +320,8 @@
     "connectorType": "himalayas",
     "priorityTier": 2,
     "config": {
-      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+editor"
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+editor",
+      "maxPages": 3
     },
     "isActive": true
   },
@@ -298,7 +330,8 @@
     "connectorType": "himalayas",
     "priorityTier": 2,
     "config": {
-      "feedUrl": "https://himalayas.app/jobs/api/search?q=ai+video"
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=ai+video",
+      "maxPages": 2
     },
     "isActive": true
   },
@@ -307,7 +340,28 @@
     "connectorType": "himalayas",
     "priorityTier": 2,
     "config": {
-      "feedUrl": "https://himalayas.app/jobs/api/search?q=youtube+editor"
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=youtube+editor",
+      "maxPages": 3
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Reels & Short Form",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=reels",
+      "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Video Producer",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+producer",
+      "maxPages": 2
     },
     "isActive": true
   },
@@ -316,7 +370,58 @@
     "connectorType": "himalayas",
     "priorityTier": 2,
     "config": {
-      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+india"
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+india",
+      "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - CapCut & Editing",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=capcut",
+      "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - DaVinci Resolve",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=davinci+resolve",
+      "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Premiere Pro",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=premiere+pro",
+      "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Content Creator",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=content+creator",
+      "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Social Media",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=social+media+manager",
+      "maxPages": 2
     },
     "isActive": true
   }
