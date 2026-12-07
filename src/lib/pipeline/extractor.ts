@@ -481,6 +481,8 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const DEFAULT_GEMINI_TIMEOUT_MS = 45_000;
+
 function createDefaultGeminiClient(apiKey?: string): GeminiGenerateFn {
   const resolvedKey = apiKey ?? process.env.GEMINI_API_KEY;
   if (!resolvedKey) {
@@ -489,8 +491,20 @@ function createDefaultGeminiClient(apiKey?: string): GeminiGenerateFn {
     );
   }
 
-  const ai = new GoogleGenAI({ apiKey: resolvedKey });
-  return (params) => ai.models.generateContent(params);
+  const ai = new GoogleGenAI({
+    apiKey: resolvedKey,
+    httpOptions: { timeout: DEFAULT_GEMINI_TIMEOUT_MS },
+  });
+  return async (params) => {
+    const abortSignal = params.config?.abortSignal ?? AbortSignal.timeout(DEFAULT_GEMINI_TIMEOUT_MS);
+    return ai.models.generateContent({
+      ...params,
+      config: {
+        ...params.config,
+        abortSignal,
+      },
+    });
+  };
 }
 
 function stripOptionalCodeFence(rawText: string): string {
