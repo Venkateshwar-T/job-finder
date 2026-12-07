@@ -296,22 +296,36 @@ export function JobBoardClient({
         onResetFilters={handleResetFilters}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <p className="font-mono text-xs text-[#475569] tabular-nums">
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:px-8">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 font-mono text-xs text-[#475569] tabular-nums">
             {isLoading ? (
               <span className="inline-flex items-center gap-1.5 text-[#0F172A]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 Updating roles...
               </span>
             ) : (
-              <span>
-                Showing <strong className="font-semibold text-[#0F172A]">{jobs.length}</strong>{" "}
-                {jobs.length === 1 ? "role" : "roles"}
-                {filtersAreActive || effectiveFilters.region !== "" ? " matching your filters" : ""}
-              </span>
+              <>
+                <span>
+                  Showing <strong className="font-semibold text-[#0F172A]">{jobs.length}</strong>{" "}
+                  {jobs.length === 1 ? "role" : "roles"}
+                  {filtersAreActive || effectiveFilters.region !== "" ? " matching filters" : ""}
+                </span>
+                {filtersAreActive ? (
+                  <>
+                    <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="font-sans text-xs font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Clear filters
+                    </button>
+                  </>
+                ) : null}
+              </>
             )}
-          </p>
+          </div>
         </div>
 
         {fetchError ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import type { PublicMeta } from "@/db/queries";
 import type { RoleCategory } from "@/db/schema";
 import {
@@ -26,19 +26,17 @@ export interface FilterBarProps {
 }
 
 const SELECT_BASE_CLASS =
-  "appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none";
+  "h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none";
 
 function SelectField({
   ariaLabel,
   value,
   onChange,
-  heightClass = "h-9",
   children,
 }: {
   ariaLabel: string;
   value: string;
   onChange: (value: string) => void;
-  heightClass?: string;
   children: ReactNode;
 }) {
   return (
@@ -47,7 +45,7 @@ function SelectField({
         aria-label={ariaLabel}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`${SELECT_BASE_CLASS} ${heightClass}`}
+        className={SELECT_BASE_CLASS}
       >
         {children}
       </select>
@@ -141,11 +139,11 @@ export function FilterBar({
       aria-label="Search and filter jobs"
       className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md"
     >
-      <div className="mx-auto max-w-5xl px-4 pt-3 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-          <div className="relative w-full shrink-0 md:w-[320px] lg:w-[360px]">
+      <div className="mx-auto max-w-5xl px-4 pt-2.5 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full shrink-0 sm:w-[270px] md:w-[300px]">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
               aria-hidden="true"
             />
             <input
@@ -155,112 +153,97 @@ export function FilterBar({
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search roles, companies, or tools..."
               aria-label="Search roles, companies, locations, or tools"
-              className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-12 text-sm text-[#0F172A] placeholder:text-[#64748B] transition-[border-color,background-color] duration-150 ease-out focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/15"
+              className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-8.5 pr-9 text-sm text-[#0F172A] placeholder:text-[#64748B] transition-[border-color,background-color] duration-150 ease-out focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/15"
             />
             {filters.q ? (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear search query"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#64748B] transition-colors duration-150 hover:bg-[#E2E8F0]/60 hover:text-[#0F172A]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#64748B] transition-colors duration-150 hover:bg-[#E2E8F0]/60 hover:text-[#0F172A]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ) : (
               <kbd
                 aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-[#E2E8F0] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] sm:inline-block"
+                className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-[#E2E8F0] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] sm:inline-block"
               >
                 /
               </kbd>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 md:justify-end">
-            <div
-              role="group"
-              aria-label="Region filter"
-              className="inline-flex h-10 items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
-            >
-              {regionOptions.map((option) => {
-                const isSelected = filters.region === option.value;
-                return (
-                  <button
-                    key={option.value || "all"}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onUpdateFilters({ region: option.value })}
-                    className={`inline-flex h-8.5 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                      isSelected
-                        ? "bg-[#0F172A] text-white shadow-xs"
-                        : "text-[#475569] hover:text-[#0F172A]"
-                    }`}
-                  >
-                    <span>{option.label}</span>
-                    {option.count !== undefined ? (
-                      <span
-                        className={`font-mono text-[10px] tabular-nums ${
-                          isSelected ? "text-white/80" : "text-[#64748B]"
-                        }`}
-                      >
-                        {option.count}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-
-            <SelectField
-              ariaLabel="Sort roles"
-              value={filters.sort}
-              heightClass="h-10"
-              onChange={(value) =>
-                onUpdateFilters({ sort: value as JobBoardFilters["sort"] })
-              }
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </SelectField>
-
-            <button
-              type="button"
-              aria-expanded={showMoreFilters}
-              onClick={() => setShowMoreFilters((prev) => !prev)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-[border-color,background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                showMoreFilters || secondaryCount > 0
-                  ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
-                  : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Filters</span>
-              {secondaryCount > 0 ? (
-                <span className="rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white tabular-nums">
-                  {secondaryCount}
-                </span>
-              ) : null}
-            </button>
-
-            {filtersActive ? (
-              <button
-                type="button"
-                onClick={onResetFilters}
-                aria-label="Reset filters"
-                className="inline-flex h-10 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#475569] transition-[border-color,color,transform] duration-150 ease-out hover:border-[#CBD5E1] hover:text-[#0F172A] active:scale-[0.98]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Reset</span>
-              </button>
-            ) : null}
+          <div
+            role="group"
+            aria-label="Region filter"
+            className="inline-flex h-9 items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+          >
+            {regionOptions.map((option) => {
+              const isSelected = filters.region === option.value;
+              return (
+                <button
+                  key={option.value || "all"}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onUpdateFilters({ region: option.value })}
+                  className={`inline-flex h-7.5 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
+                    isSelected
+                      ? "bg-[#0F172A] text-white shadow-xs"
+                      : "text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <span>{option.label}</span>
+                  {option.count !== undefined ? (
+                    <span
+                      className={`font-mono text-[10px] tabular-nums ${
+                        isSelected ? "text-white/80" : "text-[#64748B]"
+                      }`}
+                    >
+                      {option.count}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
+
+          <SelectField
+            ariaLabel="Sort roles"
+            value={filters.sort}
+            onChange={(value) =>
+              onUpdateFilters({ sort: value as JobBoardFilters["sort"] })
+            }
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </SelectField>
+
+          <button
+            type="button"
+            aria-expanded={showMoreFilters}
+            onClick={() => setShowMoreFilters((prev) => !prev)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-[border-color,background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
+              showMoreFilters || secondaryCount > 0
+                ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
+                : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Filters</span>
+            {secondaryCount > 0 ? (
+              <span className="rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white tabular-nums">
+                {secondaryCount}
+              </span>
+            ) : null}
+          </button>
         </div>
 
         {showMoreFilters ? (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2">
             <SelectField
               ariaLabel="Work mode"
               value={filters.workMode}
@@ -347,7 +330,7 @@ export function FilterBar({
               type="button"
               aria-pressed={filters.hasSalary}
               onClick={() => onUpdateFilters({ hasSalary: !filters.hasSalary })}
-              className={`h-9 rounded-lg border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
+              className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
                 filters.hasSalary
                   ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
                   : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
@@ -355,13 +338,23 @@ export function FilterBar({
             >
               Salary Disclosed
             </button>
+
+            {filtersActive ? (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="ml-auto px-2 py-1 text-xs font-medium text-[#64748B] transition-colors hover:text-[#0F172A]"
+              >
+                Clear filters
+              </button>
+            ) : null}
           </div>
         ) : null}
 
         <div
           role="tablist"
           aria-label="Role categories"
-          className="mt-2 -mb-px flex items-center gap-5 overflow-x-auto no-scrollbar"
+          className="mt-1.5 -mb-px flex items-center gap-3.5 overflow-x-auto no-scrollbar"
         >
           {visibleCategories.map((tab) => {
             const isSelected = filters.category === tab.key;
@@ -372,7 +365,7 @@ export function FilterBar({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onUpdateFilters({ category: tab.key })}
-                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition-colors duration-150 ease-out ${
+                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors duration-150 ease-out ${
                   isSelected
                     ? "border-[#1D4ED8] text-[#0F172A]"
                     : "border-transparent text-[#64748B] hover:text-[#0F172A]"

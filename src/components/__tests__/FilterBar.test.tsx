@@ -144,11 +144,11 @@ describe("FilterBar", () => {
     expect(regionOnlyHtml).toContain("pr-8");
     expect(regionOnlyHtml).toContain("right-2.5");
     expect(regionOnlyHtml).not.toContain("Best Match");
-    // Fixed search bar width and single placeholder
-    expect(regionOnlyHtml).toContain("md:w-[320px] lg:w-[360px]");
+    // Fixed search bar width and single placeholder without bloated top-bar Reset button
+    expect(regionOnlyHtml).toContain("sm:w-[270px] md:w-[300px]");
     expect(regionOnlyHtml).toContain('placeholder="Search roles, companies, or tools..."');
-    // Reset button should NOT appear when only region is selected
     expect(regionOnlyHtml).not.toContain('aria-label="Reset filters"');
+    expect(regionOnlyHtml).not.toContain("Clear filters");
     expect(regionOnlyHtml).not.toContain("AI Skills Required");
     expect(regionOnlyHtml).not.toContain("Hidden AI in Description");
 
@@ -161,7 +161,7 @@ describe("FilterBar", () => {
         onResetFilters: vi.fn(),
       }),
     );
-    expect(withSecondaryFilterHtml).toContain('aria-label="Reset filters"');
+    expect(withSecondaryFilterHtml).toContain("Clear filters");
     expect(withSecondaryFilterHtml).toMatch(/All Roles<\/span><span[^>]*>5<\/span>/);
     expect(withSecondaryFilterHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>3<\/span>/);
   });

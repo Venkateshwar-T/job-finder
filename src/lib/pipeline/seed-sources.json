@@ -255,6 +255,17 @@
     "isActive": true
   },
   {
+    "name": "Jobicy - Video Editing",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "tag": "video-editing",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
     "name": "Remote First Jobs - Marketing",
     "connectorType": "rss",
     "priorityTier": 3,
@@ -270,6 +281,42 @@
     "config": {
       "feedUrl": "https://himalayas.app/jobs/api",
       "limit": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Video Editor",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+editor"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - AI Video",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=ai+video"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - YouTube & Short Form",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=youtube+editor"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas - Video India",
+    "connectorType": "himalayas",
+    "priorityTier": 2,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api/search?q=video+india"
     },
     "isActive": true
   }
