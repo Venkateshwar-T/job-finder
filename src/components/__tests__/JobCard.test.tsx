@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PublicJobSummary } from "@/db/queries";
 import { JobCard } from "@/components/JobCard";
-import { formatSalary } from "@/components/job-formatters";
+import { formatSalary, getRelativeTimeBadgeTone } from "@/components/job-formatters";
 
 function makeJob(overrides: Partial<PublicJobSummary> = {}): PublicJobSummary {
   return {
@@ -145,5 +145,31 @@ describe("JobCard", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain('href="https://ateliermotion.co/careers/senior-brand-video-editor"');
+  });
+
+  it("highlights freshness timestamps cleanly for recent (<=48h) and older (3d+) roles", () => {
+    const now = new Date("2026-12-07T12:00:00.000Z");
+    const freshTone = getRelativeTimeBadgeTone(
+      new Date("2026-12-06T18:00:00.000Z"),
+      new Date("2026-12-06T18:00:00.000Z"),
+      now,
+    );
+    expect(freshTone.isFreshHighlight).toBe(true);
+    expect(freshTone.className).toContain("#ECFDF5");
+
+    const olderTone = getRelativeTimeBadgeTone(
+      new Date("2026-12-02T12:00:00.000Z"),
+      new Date("2026-12-02T12:00:00.000Z"),
+      now,
+    );
+    expect(olderTone.isFreshHighlight).toBe(false);
+    expect(olderTone.className).toContain("#EFF6FF");
+
+    const html = renderToStaticMarkup(
+      createElement(JobCard, {
+        job: makeJob(),
+      }),
+    );
+    expect(html).toContain("<time");
   });
 });

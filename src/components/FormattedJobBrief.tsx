@@ -254,7 +254,7 @@ export function FormattedJobBrief({ text }: { text: string }) {
   }
 
   return (
-    <div className="max-w-[65ch] space-y-4 text-[14px] leading-[1.7] text-[#334155]">
+    <div className="max-w-[65ch] space-y-3 text-[13.5px] leading-[1.65] text-[#334155] sm:space-y-4 sm:text-[14px] sm:leading-[1.7]">
       {blocks.map((block, index) => {
         const key = `brief-block-${index}`;
 

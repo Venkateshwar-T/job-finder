@@ -264,15 +264,15 @@ export function JobBoardClient({
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <header className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-11 max-w-5xl items-center justify-between gap-3 px-3 sm:h-13 sm:gap-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0F172A] font-mono text-[11px] font-semibold tracking-tight text-white"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0F172A] font-mono text-[10px] font-semibold tracking-tight text-white sm:h-7 sm:w-7 sm:text-[11px]"
             >
               FP
             </span>
-            <h1 className="text-sm font-semibold tracking-tight text-[#0F172A] sm:text-base">
+            <h1 className="truncate text-sm font-semibold tracking-tight text-[#0F172A] sm:text-base">
               Frame &amp; Prompt
             </h1>
             <span className="hidden text-xs text-[#64748B] sm:inline">
@@ -280,9 +280,9 @@ export function JobBoardClient({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
-            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[#0F172A]">
-              {initialMeta.totalActive} active roles
+          <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums sm:text-xs">
+            <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[#0F172A] sm:px-2.5 sm:py-1">
+              {initialMeta.totalActive} roles
             </span>
           </div>
         </div>
@@ -295,8 +295,8 @@ export function JobBoardClient({
         onUpdateFilters={handleUpdateFilters}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:px-8">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <main className="mx-auto max-w-5xl px-3 py-3.5 sm:px-6 sm:py-5 lg:px-8">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 sm:mb-3">
           <div className="flex items-center gap-2.5 font-mono text-xs text-[#475569] tabular-nums">
             {isLoading ? (
               <span className="inline-flex items-center gap-1.5 text-[#0F172A]">

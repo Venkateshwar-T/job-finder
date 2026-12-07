@@ -170,6 +170,32 @@ export function formatRelativeTime(
   return `${diffMonths}mo ago`;
 }
 
+export function getRelativeTimeBadgeTone(
+  postedAt: Date | string | null,
+  firstSeenAt: Date | string,
+  now: Date = new Date(),
+): { className: string; isFreshHighlight: boolean } {
+  const source = postedAt ?? firstSeenAt;
+  const date = source instanceof Date ? source : new Date(source);
+  const ageHours = Number.isNaN(date.getTime())
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, (now.getTime() - date.getTime()) / 3_600_000);
+
+  if (ageHours <= 48) {
+    return {
+      isFreshHighlight: true,
+      className:
+        "inline-flex shrink-0 items-center gap-1 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#047857] tabular-nums",
+    };
+  }
+
+  return {
+    isFreshHighlight: false,
+    className:
+      "inline-flex shrink-0 items-center rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1D4ED8] tabular-nums",
+  };
+}
+
 export function partitionAiTools(
   aiTools: readonly string[],
   maxVisible = 4,

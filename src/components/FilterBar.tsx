@@ -96,11 +96,11 @@ export function FilterBar({
       aria-label="Search and filter jobs"
       className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md"
     >
-      <div className="mx-auto max-w-5xl px-4 pt-2.5 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="mx-auto max-w-5xl px-3 pt-2 sm:px-6 sm:pt-2.5 lg:px-8">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
           <div className="relative min-w-0 flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B] sm:left-3"
               aria-hidden="true"
             />
             <input
@@ -110,14 +110,14 @@ export function FilterBar({
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search roles, companies, or tools..."
               aria-label="Search roles, companies, locations, or tools"
-              className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-8.5 pr-9 text-sm text-[#0F172A] placeholder:text-[#64748B] transition-[border-color,background-color] duration-150 ease-out focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/15"
+              className="h-8.5 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-8 text-[13px] text-[#0F172A] placeholder:text-[#64748B] transition-[border-color,background-color] duration-150 ease-out focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/15 sm:h-9 sm:pl-8.5 sm:pr-9 sm:text-sm"
             />
             {filters.q ? (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear search query"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[#64748B] transition-colors duration-150 hover:bg-[#E2E8F0]/60 hover:text-[#0F172A]"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#64748B] transition-colors duration-150 hover:bg-[#E2E8F0]/60 hover:text-[#0F172A] sm:right-2"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -131,11 +131,11 @@ export function FilterBar({
             )}
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex items-center justify-between gap-1.5 sm:shrink-0 sm:justify-start sm:gap-2">
             <div
               role="group"
               aria-label="Region filter"
-              className="inline-flex h-9 items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+              className="inline-flex h-8 min-w-0 flex-1 items-center overflow-x-auto rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 no-scrollbar sm:h-9 sm:flex-none"
             >
               {regionOptions.map((option) => {
                 const isSelected = filters.region === option.value;
@@ -145,7 +145,7 @@ export function FilterBar({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onUpdateFilters({ region: option.value })}
-                    className={`inline-flex h-7.5 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] sm:h-7.5 sm:px-2.5 sm:text-xs ${
                       isSelected
                         ? "bg-[#0F172A] text-white shadow-xs"
                         : "text-[#475569] hover:text-[#0F172A]"
@@ -166,14 +166,14 @@ export function FilterBar({
               })}
             </div>
 
-            <div className="relative inline-flex items-center">
+            <div className="relative inline-flex shrink-0 items-center">
               <select
                 aria-label="Sort roles"
                 value={filters.sort}
                 onChange={(event) =>
                   onUpdateFilters({ sort: event.target.value as JobBoardFilters["sort"] })
                 }
-                className="h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none"
+                className="h-8 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-2.5 pr-7 text-[11px] font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none sm:h-9 sm:pl-3 sm:pr-8 sm:text-xs"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -182,7 +182,7 @@ export function FilterBar({
                 ))}
               </select>
               <ChevronDown
-                className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+                className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B] sm:right-2.5"
                 aria-hidden="true"
               />
             </div>
@@ -192,7 +192,7 @@ export function FilterBar({
         <div
           role="tablist"
           aria-label="Role categories"
-          className="mt-1.5 -mb-px flex items-center gap-3.5 overflow-x-auto no-scrollbar"
+          className="mt-1 -mb-px flex items-center gap-3 overflow-x-auto no-scrollbar sm:mt-1.5 sm:gap-3.5"
         >
           {visibleCategories.map((tab) => {
             const isSelected = filters.category === tab.key;
@@ -203,7 +203,7 @@ export function FilterBar({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onUpdateFilters({ category: tab.key })}
-                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors duration-150 ease-out ${
+                className={`inline-flex shrink-0 items-center gap-1 border-b-2 py-1.5 text-[11px] font-medium transition-colors duration-150 ease-out sm:gap-1.5 sm:py-2 sm:text-xs ${
                   isSelected
                     ? "border-[#1D4ED8] text-[#0F172A]"
                     : "border-transparent text-[#64748B] hover:text-[#0F172A]"
