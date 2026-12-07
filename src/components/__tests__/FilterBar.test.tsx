@@ -1,9 +1,9 @@
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { PublicMeta } from "@/db/queries";
 import { FilterBar } from "@/components/FilterBar";
-import { DEFAULT_FILTERS, type JobBoardFilters } from "@/components/job-formatters";
+import { DEFAULT_FILTERS } from "@/components/job-formatters";
 
 const SAMPLE_META: PublicMeta = {
   totalActive: 10,
@@ -37,132 +37,49 @@ const SAMPLE_META: PublicMeta = {
   ],
 };
 
-function collectElements(
-  node: ReactNode,
-  predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
-  found: Array<ReactElement<Record<string, unknown>>> = [],
-): Array<ReactElement<Record<string, unknown>>> {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      collectElements(child, predicate, found);
-    }
-    return found;
-  }
-  if (!isValidElement(node)) {
-    return found;
-  }
-  const el = node as ReactElement<Record<string, unknown>>;
-  if (predicate(el)) {
-    found.push(el);
-  }
-  if (el.props && "children" in el.props) {
-    collectElements(el.props.children as ReactNode, predicate, found);
-  }
-  return found;
-}
-
-function getTextContent(node: ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") {
-    return String(node);
-  }
-  if (Array.isArray(node)) {
-    return node.map(getTextContent).join("");
-  }
-  if (isValidElement(node)) {
-    const props = node.props as { children?: ReactNode };
-    return getTextContent(props.children);
-  }
-  return "";
-}
-
-function findButtonByText(
-  root: ReactNode,
-  text: string,
-): ReactElement<{ onClick?: () => void }> {
-  const buttons = collectElements(root, (el) => el.type === "button");
-  const match = buttons.find((btn) => getTextContent(btn).includes(text));
-  if (!match) {
-    throw new Error(`Button containing "${text}" not found`);
-  }
-  return match as ReactElement<{ onClick?: () => void }>;
-}
-
 describe("FilterBar", () => {
-  it("renders an extra option for active filters.aiTool missing from meta.topAiTools without duplicating existing tools", () => {
-    const missingToolHtml = renderToStaticMarkup(
-      createElement(FilterBar, {
-        filters: { ...DEFAULT_FILTERS, aiTool: "Pika" },
-        meta: SAMPLE_META,
-        onSearchChange: vi.fn(),
-        onUpdateFilters: vi.fn(),
-        onResetFilters: vi.fn(),
-      }),
-    );
-
-    expect(missingToolHtml).toContain('<option value="Pika" selected="">Pika</option>');
-    expect(missingToolHtml).toContain('<option value="Runway">Runway (8)</option>');
-
-    const existingToolHtml = renderToStaticMarkup(
-      createElement(FilterBar, {
-        filters: { ...DEFAULT_FILTERS, aiTool: "Runway" },
-        meta: SAMPLE_META,
-        onSearchChange: vi.fn(),
-        onUpdateFilters: vi.fn(),
-        onResetFilters: vi.fn(),
-      }),
-    );
-
-    const runwayOptionMatches = existingToolHtml.match(/value="Runway"/g) ?? [];
-    expect(runwayOptionMatches).toHaveLength(1);
-  });
-
-  it("updates category counts when region changes, omits Best Match, keeps fixed search width, padded select chevrons, and hides Reset when only region is active", () => {
-    const regionOnlyHtml = renderToStaticMarkup(
+  it("updates category counts when region changes and omits the secondary Filters panel, Reset button, and Best Match", () => {
+    const indiaHtml = renderToStaticMarkup(
       createElement(FilterBar, {
         filters: { ...DEFAULT_FILTERS, region: "india" },
         meta: SAMPLE_META,
         onSearchChange: vi.fn(),
         onUpdateFilters: vi.fn(),
-        onResetFilters: vi.fn(),
       }),
     );
 
-    expect(regionOnlyHtml).toContain("sticky top-0");
-    expect(regionOnlyHtml).toContain("All Regions");
-    expect(regionOnlyHtml).toContain("India");
-    expect(regionOnlyHtml).toContain(">3<");
-    expect(regionOnlyHtml).toContain("Global Remote");
-    expect(regionOnlyHtml).toContain('aria-pressed="true"');
-    expect(regionOnlyHtml).toContain("AI Video &amp; Gen");
-    expect(regionOnlyHtml).toContain("Video &amp; Reels");
-    // All Roles badge and category badges reflect India counts (3, 1, 2) instead of global counts (10, 5, 5)
-    expect(regionOnlyHtml).toMatch(/All Roles<\/span><span[^>]*>3<\/span>/);
-    expect(regionOnlyHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>1<\/span>/);
-    expect(regionOnlyHtml).toMatch(/Video &amp; Reels<\/span><span[^>]*>2<\/span>/);
-    // Custom select right padding for chevron + no Best Match
-    expect(regionOnlyHtml).toContain("appearance-none");
-    expect(regionOnlyHtml).toContain("pr-8");
-    expect(regionOnlyHtml).toContain("right-2.5");
-    expect(regionOnlyHtml).not.toContain("Best Match");
-    // Fixed search bar width and single placeholder without bloated top-bar Reset button
-    expect(regionOnlyHtml).toContain("sm:w-[270px] md:w-[300px]");
-    expect(regionOnlyHtml).toContain('placeholder="Search roles, companies, or tools..."');
-    expect(regionOnlyHtml).not.toContain('aria-label="Reset filters"');
-    expect(regionOnlyHtml).not.toContain("Clear filters");
-    expect(regionOnlyHtml).not.toContain("AI Skills Required");
-    expect(regionOnlyHtml).not.toContain("Hidden AI in Description");
+    expect(indiaHtml).toContain("sticky top-0");
+    expect(indiaHtml).toContain("All Regions");
+    expect(indiaHtml).toContain("India");
+    expect(indiaHtml).toContain(">3<");
+    expect(indiaHtml).toContain("Global Remote");
+    expect(indiaHtml).toContain('aria-pressed="true"');
+    expect(indiaHtml).toMatch(/All Roles<\/span><span[^>]*>3<\/span>/);
+    expect(indiaHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>1<\/span>/);
+    expect(indiaHtml).toMatch(/Video &amp; Reels<\/span><span[^>]*>2<\/span>/);
+    expect(indiaHtml).toContain("appearance-none");
+    expect(indiaHtml).toContain("pr-8");
+    expect(indiaHtml).toContain("right-2.5");
+    expect(indiaHtml).toContain("sm:w-[270px] md:w-[300px]");
+    expect(indiaHtml).toContain('placeholder="Search roles, companies, or tools..."');
 
-    const withSecondaryFilterHtml = renderToStaticMarkup(
+    expect(indiaHtml).not.toContain("All Work Modes");
+    expect(indiaHtml).not.toContain("All Job Types");
+    expect(indiaHtml).not.toContain("Salary Disclosed");
+    expect(indiaHtml).not.toContain("Best Match");
+    expect(indiaHtml).not.toContain("Clear filters");
+    expect(indiaHtml).not.toContain("AI Skills Required");
+    expect(indiaHtml).not.toContain("Hidden AI in Description");
+
+    const globalHtml = renderToStaticMarkup(
       createElement(FilterBar, {
-        filters: { ...DEFAULT_FILTERS, region: "global_remote", workMode: "remote" },
+        filters: { ...DEFAULT_FILTERS, region: "global_remote" },
         meta: SAMPLE_META,
         onSearchChange: vi.fn(),
         onUpdateFilters: vi.fn(),
-        onResetFilters: vi.fn(),
       }),
     );
-    expect(withSecondaryFilterHtml).toContain("Clear filters");
-    expect(withSecondaryFilterHtml).toMatch(/All Roles<\/span><span[^>]*>5<\/span>/);
-    expect(withSecondaryFilterHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>3<\/span>/);
+    expect(globalHtml).toMatch(/All Roles<\/span><span[^>]*>5<\/span>/);
+    expect(globalHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>3<\/span>/);
   });
 });

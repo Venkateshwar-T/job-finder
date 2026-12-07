@@ -1,19 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
 import type { PublicMeta } from "@/db/queries";
 import type { RoleCategory } from "@/db/schema";
 import {
-  EMPLOYMENT_TYPE_LABELS,
-  EXPERIENCE_LEVEL_LABELS,
-  POSTED_WITHIN_OPTIONS,
   ROLE_CATEGORY_LABELS,
   ROLE_CATEGORY_ORDER,
   SORT_OPTIONS,
-  WORK_MODE_LABELS,
-  countSecondaryFilters,
-  hasActiveFilters,
   type JobBoardFilters,
 } from "./job-formatters";
 
@@ -22,39 +16,6 @@ export interface FilterBarProps {
   meta: PublicMeta;
   onSearchChange: (value: string) => void;
   onUpdateFilters: (patch: Partial<JobBoardFilters>) => void;
-  onResetFilters: () => void;
-}
-
-const SELECT_BASE_CLASS =
-  "h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none";
-
-function SelectField({
-  ariaLabel,
-  value,
-  onChange,
-  children,
-}: {
-  ariaLabel: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="relative inline-flex items-center">
-      <select
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={SELECT_BASE_CLASS}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
-        aria-hidden="true"
-      />
-    </div>
-  );
 }
 
 export function FilterBar({
@@ -62,12 +23,8 @@ export function FilterBar({
   meta,
   onSearchChange,
   onUpdateFilters,
-  onResetFilters,
 }: FilterBarProps) {
-  const secondaryCount = countSecondaryFilters(filters);
-  const [showMoreFilters, setShowMoreFilters] = useState(secondaryCount > 0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const filtersActive = hasActiveFilters(filters);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -208,148 +165,27 @@ export function FilterBar({
             })}
           </div>
 
-          <SelectField
-            ariaLabel="Sort roles"
-            value={filters.sort}
-            onChange={(value) =>
-              onUpdateFilters({ sort: value as JobBoardFilters["sort"] })
-            }
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </SelectField>
-
-          <button
-            type="button"
-            aria-expanded={showMoreFilters}
-            onClick={() => setShowMoreFilters((prev) => !prev)}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-[border-color,background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-              showMoreFilters || secondaryCount > 0
-                ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
-                : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Filters</span>
-            {secondaryCount > 0 ? (
-              <span className="rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white tabular-nums">
-                {secondaryCount}
-              </span>
-            ) : null}
-          </button>
-        </div>
-
-        {showMoreFilters ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2">
-            <SelectField
-              ariaLabel="Work mode"
-              value={filters.workMode}
-              onChange={(value) =>
-                onUpdateFilters({ workMode: value as JobBoardFilters["workMode"] })
+          <div className="relative inline-flex items-center">
+            <select
+              aria-label="Sort roles"
+              value={filters.sort}
+              onChange={(event) =>
+                onUpdateFilters({ sort: event.target.value as JobBoardFilters["sort"] })
               }
+              className="h-9 appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none"
             >
-              <option value="">All Work Modes</option>
-              {(["remote", "hybrid", "onsite"] as const).map((mode) => (
-                <option key={mode} value={mode}>
-                  {WORK_MODE_LABELS[mode]}
-                </option>
-              ))}
-            </SelectField>
-
-            <SelectField
-              ariaLabel="Employment type"
-              value={filters.employmentType}
-              onChange={(value) =>
-                onUpdateFilters({
-                  employmentType: value as JobBoardFilters["employmentType"],
-                })
-              }
-            >
-              <option value="">All Job Types</option>
-              {(["full_time", "part_time", "contract", "freelance"] as const).map((type) => (
-                <option key={type} value={type}>
-                  {EMPLOYMENT_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </SelectField>
-
-            <SelectField
-              ariaLabel="Experience level"
-              value={filters.experienceLevel}
-              onChange={(value) =>
-                onUpdateFilters({
-                  experienceLevel: value as JobBoardFilters["experienceLevel"],
-                })
-              }
-            >
-              <option value="">All Levels</option>
-              {(["entry", "mid", "senior", "lead"] as const).map((level) => (
-                <option key={level} value={level}>
-                  {EXPERIENCE_LEVEL_LABELS[level]}
-                </option>
-              ))}
-            </SelectField>
-
-            <SelectField
-              ariaLabel="Tools & Stack"
-              value={filters.aiTool}
-              onChange={(value) => onUpdateFilters({ aiTool: value })}
-            >
-              <option value="">All Tools</option>
-              {filters.aiTool &&
-              !meta.topAiTools.some((tool) => tool.value === filters.aiTool) ? (
-                <option value={filters.aiTool}>{filters.aiTool}</option>
-              ) : null}
-              {meta.topAiTools.map((tool) => (
-                <option key={tool.value} value={tool.value}>
-                  {tool.value} ({tool.count})
-                </option>
-              ))}
-            </SelectField>
-
-            <SelectField
-              ariaLabel="Posted timeframe"
-              value={filters.postedWithin}
-              onChange={(value) =>
-                onUpdateFilters({
-                  postedWithin: value as JobBoardFilters["postedWithin"],
-                })
-              }
-            >
-              {POSTED_WITHIN_OPTIONS.map((option) => (
-                <option key={option.value || "any"} value={option.value}>
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
-            </SelectField>
-
-            <button
-              type="button"
-              aria-pressed={filters.hasSalary}
-              onClick={() => onUpdateFilters({ hasSalary: !filters.hasSalary })}
-              className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                filters.hasSalary
-                  ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
-                  : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
-              }`}
-            >
-              Salary Disclosed
-            </button>
-
-            {filtersActive ? (
-              <button
-                type="button"
-                onClick={onResetFilters}
-                className="ml-auto px-2 py-1 text-xs font-medium text-[#64748B] transition-colors hover:text-[#0F172A]"
-              >
-                Clear filters
-              </button>
-            ) : null}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+              aria-hidden="true"
+            />
           </div>
-        ) : null}
+        </div>
 
         <div
           role="tablist"

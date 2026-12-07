@@ -293,7 +293,6 @@ export function JobBoardClient({
         meta={initialMeta}
         onSearchChange={handleSearchChange}
         onUpdateFilters={handleUpdateFilters}
-        onResetFilters={handleResetFilters}
       />
 
       <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:px-8">
@@ -305,25 +304,10 @@ export function JobBoardClient({
                 Updating roles...
               </span>
             ) : (
-              <>
-                <span>
-                  Showing <strong className="font-semibold text-[#0F172A]">{jobs.length}</strong>{" "}
-                  {jobs.length === 1 ? "role" : "roles"}
-                  {filtersAreActive || effectiveFilters.region !== "" ? " matching filters" : ""}
-                </span>
-                {filtersAreActive ? (
-                  <>
-                    <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="font-sans text-xs font-medium text-[#1D4ED8] hover:underline"
-                    >
-                      Clear filters
-                    </button>
-                  </>
-                ) : null}
-              </>
+              <span>
+                Showing <strong className="font-semibold text-[#0F172A]">{jobs.length}</strong>{" "}
+                {jobs.length === 1 ? "role" : "roles"}
+              </span>
             )}
           </div>
         </div>
@@ -369,11 +353,11 @@ export function JobBoardClient({
         ) : jobs.length === 0 && !isLoading ? (
           <section className="rounded-xl border border-[#E2E8F0] bg-white px-6 py-12 text-center">
             <h2 className="text-base font-semibold text-[#0F172A]">
-              No roles match your current filters
+              No roles found
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">
               {filtersAreActive
-                ? "Try clearing your search, category, or tool filters to see all roles in this region."
+                ? "Try clearing your search or switching back to All Roles."
                 : effectiveFilters.region !== ""
                   ? "No active roles found in this region right now. Try switching back to All Regions."
                   : "No active roles are indexed yet. Check back after the next ingestion run."}
@@ -384,7 +368,7 @@ export function JobBoardClient({
                 onClick={handleResetFilters}
                 className="mt-5 inline-flex items-center rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1E293B] active:scale-[0.98]"
               >
-                Reset filters
+                Show all roles
               </button>
             ) : null}
           </section>
