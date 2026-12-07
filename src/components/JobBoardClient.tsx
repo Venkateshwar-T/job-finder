@@ -11,6 +11,7 @@ import {
   buildJobsApiSearchParams,
   hasActiveFilters,
   mergePaginatedJobs,
+  resetBoardFilters,
   type JobBoardFilters,
   type PublicJobCardData,
   type PublicJobDetailData,
@@ -194,7 +195,7 @@ export function JobBoardClient({
 
   const handleResetFilters = useCallback(() => {
     abortLoadMore();
-    setFilters(DEFAULT_FILTERS);
+    setFilters((prev) => resetBoardFilters(prev));
     setDebouncedQ("");
   }, [abortLoadMore]);
 
@@ -307,7 +308,7 @@ export function JobBoardClient({
               <span>
                 Showing <strong className="font-semibold text-[#0F172A]">{jobs.length}</strong>{" "}
                 {jobs.length === 1 ? "role" : "roles"}
-                {filtersAreActive ? " matching your filters" : ""}
+                {filtersAreActive || effectiveFilters.region !== "" ? " matching your filters" : ""}
               </span>
             )}
           </p>
@@ -358,8 +359,10 @@ export function JobBoardClient({
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#475569]">
               {filtersAreActive
-                ? "Try clearing your location, category, or tool filters to see all available roles."
-                : "No active roles are indexed yet. Check back after the next ingestion run."}
+                ? "Try clearing your search, category, or tool filters to see all roles in this region."
+                : effectiveFilters.region !== ""
+                  ? "No active roles found in this region right now. Try switching back to All Regions."
+                  : "No active roles are indexed yet. Check back after the next ingestion run."}
             </p>
             {filtersAreActive ? (
               <button
@@ -367,7 +370,7 @@ export function JobBoardClient({
                 onClick={handleResetFilters}
                 className="mt-5 inline-flex items-center rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#1E293B] active:scale-[0.98]"
               >
-                Reset all filters
+                Reset filters
               </button>
             ) : null}
           </section>

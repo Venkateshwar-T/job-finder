@@ -219,7 +219,10 @@ describe("buildJobFilterConditions", () => {
 });
 
 describe("buildJobOrderBy and pagination helpers", () => {
-  it("builds orderBy clauses for relevant, fresh, and salary", () => {
+  it("builds orderBy clauses with fresh (latest first) as default alongside relevant and salary", () => {
+    const defaultSql = buildJobOrderBy().map((expr) => dialect.sqlToQuery(expr).sql);
+    expect(defaultSql[0]).toBe('coalesce("jobs"."posted_at", "jobs"."first_seen_at") desc');
+
     const relevantSql = buildJobOrderBy("relevant").map((expr) => dialect.sqlToQuery(expr).sql);
     expect(relevantSql[0]).toBe('"jobs"."rank_score" desc');
 
@@ -276,6 +279,7 @@ describe("getPublicJobById", () => {
               cnt: 12,
               hidden_ai_cnt: 4,
               india_cnt: 5,
+              global_remote_cnt: 6,
             },
             {
               role_category: "ai_video_editor",
@@ -283,7 +287,8 @@ describe("getPublicJobById", () => {
               employment_type: null,
               cnt: 7,
               hidden_ai_cnt: 0,
-              india_cnt: 0,
+              india_cnt: 3,
+              global_remote_cnt: 4,
             },
             {
               role_category: null,
@@ -292,6 +297,7 @@ describe("getPublicJobById", () => {
               cnt: 9,
               hidden_ai_cnt: 0,
               india_cnt: 0,
+              global_remote_cnt: 0,
             },
             {
               role_category: null,
@@ -300,6 +306,7 @@ describe("getPublicJobById", () => {
               cnt: 10,
               hidden_ai_cnt: 0,
               india_cnt: 0,
+              global_remote_cnt: 0,
             },
           ],
         };
@@ -320,6 +327,16 @@ describe("getPublicJobById", () => {
       totalActive: 12,
       hiddenAiCount: 4,
       indiaCount: 5,
+      regionCounts: {
+        india: {
+          totalActive: 5,
+          roleCategories: { ai_video_editor: 3 },
+        },
+        global_remote: {
+          totalActive: 6,
+          roleCategories: { ai_video_editor: 4 },
+        },
+      },
       roleCategories: { ai_video_editor: 7 },
       workModes: { remote: 9 },
       employmentTypes: { full_time: 10 },

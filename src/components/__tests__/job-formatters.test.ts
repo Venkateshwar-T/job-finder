@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FILTERS,
+  SORT_OPTIONS,
   buildJobsApiSearchParams,
   getSafeExternalUrl,
+  hasActiveFilters,
   mergePaginatedJobs,
+  resetBoardFilters,
   type PublicJobCardData,
 } from "@/components/job-formatters";
 
@@ -42,7 +45,10 @@ describe("job-formatters pagination and URL helpers", () => {
     expect(merged[1].title).toBe("Second");
   });
 
-  it("buildJobsApiSearchParams serializes non-default filters, region, and cursor", () => {
+  it("buildJobsApiSearchParams serializes non-default filters, region, and cursor with latest-first default", () => {
+    expect(DEFAULT_FILTERS.sort).toBe("fresh");
+    expect(SORT_OPTIONS.map((o) => o.value)).toEqual(["fresh", "salary"]);
+
     const params = buildJobsApiSearchParams(
       {
         ...DEFAULT_FILTERS,
@@ -50,7 +56,7 @@ describe("job-formatters pagination and URL helpers", () => {
         category: "ai_video_editor",
         region: "india",
         hasSalary: true,
-        sort: "fresh",
+        sort: "salary",
       },
       "cursor-abc",
     );
@@ -59,10 +65,37 @@ describe("job-formatters pagination and URL helpers", () => {
     expect(params.get("category")).toBe("ai_video_editor");
     expect(params.get("region")).toBe("india");
     expect(params.get("hasSalary")).toBe("true");
-    expect(params.get("sort")).toBe("fresh");
+    expect(params.get("sort")).toBe("salary");
     expect(params.get("cursor")).toBe("cursor-abc");
     expect(params.has("aiOnly")).toBe(false);
     expect(params.has("hiddenAiOnly")).toBe(false);
+
+    const defaultParams = buildJobsApiSearchParams(DEFAULT_FILTERS);
+    expect(defaultParams.has("sort")).toBe(false);
+  });
+
+  it("resetBoardFilters clears filters while preserving selected region", () => {
+    expect(hasActiveFilters({ ...DEFAULT_FILTERS, region: "india" })).toBe(false);
+    expect(hasActiveFilters({ ...DEFAULT_FILTERS, workMode: "remote" })).toBe(true);
+    expect(hasActiveFilters({ ...DEFAULT_FILTERS, sort: "salary" })).toBe(true);
+
+    const reset = resetBoardFilters({
+      q: "runway",
+      category: "ai_video_editor",
+      region: "india",
+      workMode: "remote",
+      employmentType: "full_time",
+      experienceLevel: "senior",
+      aiTool: "Runway",
+      hasSalary: true,
+      postedWithin: "7d",
+      sort: "salary",
+    });
+
+    expect(reset).toEqual({
+      ...DEFAULT_FILTERS,
+      region: "india",
+    });
   });
 
   it("getSafeExternalUrl permits http/https URLs and rejects unsafe schemes", () => {

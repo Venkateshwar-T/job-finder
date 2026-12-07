@@ -3,7 +3,6 @@ import {
   getPublicMeta,
   queryPublicJobs,
   type PostedWithin,
-  type PublicJobSort,
   type PublicJobSummary,
   type PublicMeta,
   type PublicJobsQueryParams,
@@ -63,7 +62,7 @@ const VALID_EXPERIENCE_LEVELS = new Set<ExperienceLevel>([
 ]);
 
 const VALID_POSTED_WITHIN = new Set<PostedWithin>(["24h", "3d", "7d", "30d"]);
-const VALID_SORTS = new Set<PublicJobSort>(["relevant", "fresh", "salary"]);
+const VALID_SORTS = new Set<JobBoardFilters["sort"]>(["fresh", "salary"]);
 
 function getSingleParam(
   raw: Record<string, string | string[] | undefined>,
@@ -117,8 +116,8 @@ function parseInitialFilters(
         ? (rawPostedWithin as PostedWithin)
         : DEFAULT_FILTERS.postedWithin,
     sort:
-      rawSort && VALID_SORTS.has(rawSort as PublicJobSort)
-        ? (rawSort as PublicJobSort)
+      rawSort && VALID_SORTS.has(rawSort as JobBoardFilters["sort"])
+        ? (rawSort as JobBoardFilters["sort"])
         : DEFAULT_FILTERS.sort,
   };
 }

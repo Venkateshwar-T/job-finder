@@ -9,6 +9,22 @@ const SAMPLE_META: PublicMeta = {
   totalActive: 10,
   hiddenAiCount: 4,
   indiaCount: 3,
+  regionCounts: {
+    india: {
+      totalActive: 3,
+      roleCategories: {
+        ai_video_editor: 1,
+        video_editor: 2,
+      },
+    },
+    global_remote: {
+      totalActive: 5,
+      roleCategories: {
+        ai_video_editor: 3,
+        video_editor: 2,
+      },
+    },
+  },
   roleCategories: {
     ai_video_editor: 5,
     video_editor: 5,
@@ -100,10 +116,10 @@ describe("FilterBar", () => {
     expect(runwayOptionMatches).toHaveLength(1);
   });
 
-  it("renders sticky region filters (All Regions / India / Global Remote) and omits legacy AI toggle buttons", () => {
-    const html = renderToStaticMarkup(
+  it("updates category counts when region changes, omits Best Match, keeps fixed search width, padded select chevrons, and hides Reset when only region is active", () => {
+    const regionOnlyHtml = renderToStaticMarkup(
       createElement(FilterBar, {
-        filters: { ...DEFAULT_FILTERS, region: "india", workMode: "remote" },
+        filters: { ...DEFAULT_FILTERS, region: "india" },
         meta: SAMPLE_META,
         onSearchChange: vi.fn(),
         onUpdateFilters: vi.fn(),
@@ -111,15 +127,42 @@ describe("FilterBar", () => {
       }),
     );
 
-    expect(html).toContain("sticky top-0");
-    expect(html).toContain("All Regions");
-    expect(html).toContain("India");
-    expect(html).toContain(">3<");
-    expect(html).toContain("Global Remote");
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain("AI Video &amp; Gen");
-    expect(html).toContain("Video &amp; Reels");
-    expect(html).not.toContain("AI Skills Required");
-    expect(html).not.toContain("Hidden AI in Description");
+    expect(regionOnlyHtml).toContain("sticky top-0");
+    expect(regionOnlyHtml).toContain("All Regions");
+    expect(regionOnlyHtml).toContain("India");
+    expect(regionOnlyHtml).toContain(">3<");
+    expect(regionOnlyHtml).toContain("Global Remote");
+    expect(regionOnlyHtml).toContain('aria-pressed="true"');
+    expect(regionOnlyHtml).toContain("AI Video &amp; Gen");
+    expect(regionOnlyHtml).toContain("Video &amp; Reels");
+    // All Roles badge and category badges reflect India counts (3, 1, 2) instead of global counts (10, 5, 5)
+    expect(regionOnlyHtml).toMatch(/All Roles<\/span><span[^>]*>3<\/span>/);
+    expect(regionOnlyHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>1<\/span>/);
+    expect(regionOnlyHtml).toMatch(/Video &amp; Reels<\/span><span[^>]*>2<\/span>/);
+    // Custom select right padding for chevron + no Best Match
+    expect(regionOnlyHtml).toContain("appearance-none");
+    expect(regionOnlyHtml).toContain("pr-8");
+    expect(regionOnlyHtml).toContain("right-2.5");
+    expect(regionOnlyHtml).not.toContain("Best Match");
+    // Fixed search bar width and single placeholder
+    expect(regionOnlyHtml).toContain("md:w-[320px] lg:w-[360px]");
+    expect(regionOnlyHtml).toContain('placeholder="Search roles, companies, or tools..."');
+    // Reset button should NOT appear when only region is selected
+    expect(regionOnlyHtml).not.toContain('aria-label="Reset filters"');
+    expect(regionOnlyHtml).not.toContain("AI Skills Required");
+    expect(regionOnlyHtml).not.toContain("Hidden AI in Description");
+
+    const withSecondaryFilterHtml = renderToStaticMarkup(
+      createElement(FilterBar, {
+        filters: { ...DEFAULT_FILTERS, region: "global_remote", workMode: "remote" },
+        meta: SAMPLE_META,
+        onSearchChange: vi.fn(),
+        onUpdateFilters: vi.fn(),
+        onResetFilters: vi.fn(),
+      }),
+    );
+    expect(withSecondaryFilterHtml).toContain('aria-label="Reset filters"');
+    expect(withSecondaryFilterHtml).toMatch(/All Roles<\/span><span[^>]*>5<\/span>/);
+    expect(withSecondaryFilterHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>3<\/span>/);
   });
 });

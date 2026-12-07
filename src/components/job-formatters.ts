@@ -72,8 +72,7 @@ export const POSTED_WITHIN_OPTIONS = [
 ] as const;
 
 export const SORT_OPTIONS = [
-  { value: "relevant", label: "Best Match" },
-  { value: "fresh", label: "Newest First" },
+  { value: "fresh", label: "Latest First" },
   { value: "salary", label: "Highest Salary" },
 ] as const;
 
@@ -229,7 +228,7 @@ export interface JobBoardFilters {
   aiTool: string;
   hasSalary: boolean;
   postedWithin: "" | "24h" | "3d" | "7d" | "30d";
-  sort: "relevant" | "fresh" | "salary";
+  sort: "fresh" | "salary";
 }
 
 export const DEFAULT_FILTERS: JobBoardFilters = {
@@ -242,7 +241,7 @@ export const DEFAULT_FILTERS: JobBoardFilters = {
   aiTool: "",
   hasSalary: false,
   postedWithin: "",
-  sort: "relevant",
+  sort: "fresh",
 };
 
 export function countSecondaryFilters(filters: JobBoardFilters): number {
@@ -260,10 +259,16 @@ export function hasActiveFilters(filters: JobBoardFilters): boolean {
   return (
     filters.q.trim().length > 0 ||
     filters.category !== "" ||
-    filters.region !== "" ||
     countSecondaryFilters(filters) > 0 ||
-    filters.sort !== "relevant"
+    filters.sort !== "fresh"
   );
+}
+
+export function resetBoardFilters(prev: JobBoardFilters): JobBoardFilters {
+  return {
+    ...DEFAULT_FILTERS,
+    region: prev.region,
+  };
 }
 
 export function buildJobsApiSearchParams(
@@ -281,7 +286,7 @@ export function buildJobsApiSearchParams(
   if (filters.aiTool) params.set("aiTool", filters.aiTool);
   if (filters.hasSalary) params.set("hasSalary", "true");
   if (filters.postedWithin) params.set("postedWithin", filters.postedWithin);
-  if (filters.sort && filters.sort !== "relevant") params.set("sort", filters.sort);
+  if (filters.sort && filters.sort !== "fresh") params.set("sort", filters.sort);
   if (cursor) params.set("cursor", cursor);
   return params;
 }

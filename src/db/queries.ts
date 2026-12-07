@@ -88,10 +88,16 @@ export interface FacetCount {
   count: number;
 }
 
+export interface RegionMetaCounts {
+  totalActive: number;
+  roleCategories: Record<string, number>;
+}
+
 export interface PublicMeta {
   totalActive: number;
   hiddenAiCount: number;
   indiaCount: number;
+  regionCounts?: Record<RegionFilter, RegionMetaCounts>;
   roleCategories: Record<string, number>;
   workModes: Record<string, number>;
   employmentTypes: Record<string, number>;
@@ -362,25 +368,26 @@ export function buildJobFilterConditions(
   return conditions;
 }
 
-export function buildJobOrderBy(sort: PublicJobSort = "relevant"): SQL[] {
+export function buildJobOrderBy(sort: PublicJobSort = "fresh"): SQL[] {
   switch (sort) {
-    case "fresh":
-      return [
-        sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
-        desc(jobs.rankScore),
-        desc(jobs.id),
-      ];
     case "salary":
       return [
         sql`${jobs.salaryMax} desc nulls last`,
+        sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
         desc(jobs.rankScore),
         desc(jobs.id),
       ];
     case "relevant":
-    default:
       return [
         desc(jobs.rankScore),
         sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
+        desc(jobs.id),
+      ];
+    case "fresh":
+    default:
+      return [
+        sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
+        desc(jobs.rankScore),
         desc(jobs.id),
       ];
   }
@@ -441,6 +448,7 @@ interface MetaGroupingRow extends Record<string, unknown> {
   cnt: number;
   hidden_ai_cnt: number;
   india_cnt: number;
+  global_remote_cnt: number;
 }
 
 export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta> {
@@ -455,7 +463,14 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
         count(*) FILTER (
           WHERE ${jobs.regionTags} && ARRAY['India', 'india']::text[]
              OR ${jobs.locationRaw} ~* ${INDIA_LOCATION_PG_REGEX}
-        )::int AS india_cnt
+        )::int AS india_cnt,
+        count(*) FILTER (
+          WHERE ${jobs.workMode} = 'remote'
+            AND (
+              ${jobs.regionTags} && ARRAY['Global Remote', 'Worldwide', 'global']::text[]
+              OR ${jobs.locationRaw} ~* ${GLOBAL_REMOTE_PG_REGEX}
+            )
+        )::int AS global_remote_cnt
       FROM ${jobs}
       WHERE ${jobs.isActive} = true
       GROUP BY GROUPING SETS (
@@ -478,7 +493,10 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
   let totalActive = 0;
   let hiddenAiCount = 0;
   let indiaCount = 0;
+  let globalRemoteCount = 0;
   const roleCategories: Record<string, number> = {};
+  const indiaRoleCategories: Record<string, number> = {};
+  const globalRemoteRoleCategories: Record<string, number> = {};
   const workModes: Record<string, number> = {};
   const employmentTypes: Record<string, number> = {};
 
@@ -492,8 +510,17 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
       totalActive = cnt;
       hiddenAiCount = Number(row.hidden_ai_cnt ?? 0);
       indiaCount = Number(row.india_cnt ?? 0);
+      globalRemoteCount = Number(row.global_remote_cnt ?? 0);
     } else if (row.role_category !== null) {
       roleCategories[row.role_category] = cnt;
+      const indiaCatCount = Number(row.india_cnt ?? 0);
+      if (indiaCatCount > 0) {
+        indiaRoleCategories[row.role_category] = indiaCatCount;
+      }
+      const globalCatCount = Number(row.global_remote_cnt ?? 0);
+      if (globalCatCount > 0) {
+        globalRemoteRoleCategories[row.role_category] = globalCatCount;
+      }
     } else if (row.work_mode !== null) {
       workModes[row.work_mode] = cnt;
     } else if (row.employment_type !== null) {
@@ -505,6 +532,16 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
     totalActive,
     hiddenAiCount,
     indiaCount,
+    regionCounts: {
+      india: {
+        totalActive: indiaCount,
+        roleCategories: indiaRoleCategories,
+      },
+      global_remote: {
+        totalActive: globalRemoteCount,
+        roleCategories: globalRemoteRoleCategories,
+      },
+    },
     roleCategories,
     workModes,
     employmentTypes,

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import type { PublicMeta } from "@/db/queries";
 import type { RoleCategory } from "@/db/schema";
 import {
@@ -26,7 +26,38 @@ export interface FilterBarProps {
 }
 
 const SELECT_BASE_CLASS =
-  "h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none";
+  "appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3 pr-8 text-xs font-medium text-[#0F172A] transition-colors duration-150 ease-out hover:border-[#CBD5E1] focus:border-[#1D4ED8] focus:outline-none";
+
+function SelectField({
+  ariaLabel,
+  value,
+  onChange,
+  heightClass = "h-9",
+  children,
+}: {
+  ariaLabel: string;
+  value: string;
+  onChange: (value: string) => void;
+  heightClass?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative inline-flex items-center">
+      <select
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`${SELECT_BASE_CLASS} ${heightClass}`}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
 
 export function FilterBar({
   filters,
@@ -63,14 +94,27 @@ export function FilterBar({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const activeRegionFacet = filters.region ? meta.regionCounts?.[filters.region] : undefined;
+  const activeRoleTotal =
+    filters.region === ""
+      ? meta.totalActive
+      : (activeRegionFacet?.totalActive ?? (filters.region === "india" ? meta.indiaCount : 0));
+  const activeRoleCounts =
+    filters.region === ""
+      ? meta.roleCategories
+      : (activeRegionFacet?.roleCategories ?? {});
+
   const visibleCategories: Array<{ key: RoleCategory | ""; label: string; count: number }> = [
-    { key: "", label: "All Roles", count: meta.totalActive },
+    { key: "", label: "All Roles", count: activeRoleTotal },
     ...ROLE_CATEGORY_ORDER.filter(
-      (cat) => cat !== "other_creative" || (meta.roleCategories[cat] ?? 0) > 0,
+      (cat) =>
+        cat !== "other_creative" ||
+        (activeRoleCounts[cat] ?? 0) > 0 ||
+        filters.category === cat,
     ).map((cat) => ({
       key: cat,
       label: ROLE_CATEGORY_LABELS[cat],
-      count: meta.roleCategories[cat] ?? 0,
+      count: activeRoleCounts[cat] ?? 0,
     })),
   ];
 
@@ -80,8 +124,16 @@ export function FilterBar({
     count?: number;
   }> = [
     { value: "", label: "All Regions" },
-    { value: "india", label: "India", count: meta.indiaCount },
-    { value: "global_remote", label: "Global Remote" },
+    {
+      value: "india",
+      label: "India",
+      count: meta.regionCounts?.india.totalActive ?? meta.indiaCount,
+    },
+    {
+      value: "global_remote",
+      label: "Global Remote",
+      count: meta.regionCounts?.global_remote.totalActive,
+    },
   ];
 
   return (
@@ -90,8 +142,8 @@ export function FilterBar({
       className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md"
     >
       <div className="mx-auto max-w-5xl px-4 pt-3 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
-          <div className="relative flex-1">
+        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+          <div className="relative w-full shrink-0 md:w-[320px] lg:w-[360px]">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
               aria-hidden="true"
@@ -101,7 +153,7 @@ export function FilterBar({
               type="search"
               value={filters.q}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search video editor, reels, Runway, CapCut, Mumbai..."
+              placeholder="Search roles, companies, or tools..."
               aria-label="Search roles, companies, locations, or tools"
               className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-12 text-sm text-[#0F172A] placeholder:text-[#64748B] transition-[border-color,background-color] duration-150 ease-out focus:border-[#1D4ED8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/15"
             />
@@ -124,7 +176,7 @@ export function FilterBar({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 md:justify-end">
             <div
               role="group"
               aria-label="Region filter"
@@ -159,20 +211,20 @@ export function FilterBar({
               })}
             </div>
 
-            <select
-              aria-label="Sort roles"
+            <SelectField
+              ariaLabel="Sort roles"
               value={filters.sort}
-              onChange={(event) =>
-                onUpdateFilters({ sort: event.target.value as JobBoardFilters["sort"] })
+              heightClass="h-10"
+              onChange={(value) =>
+                onUpdateFilters({ sort: value as JobBoardFilters["sort"] })
               }
-              className={`${SELECT_BASE_CLASS} h-10`}
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
 
             <button
               type="button"
@@ -197,7 +249,7 @@ export function FilterBar({
               <button
                 type="button"
                 onClick={onResetFilters}
-                aria-label="Reset all filters"
+                aria-label="Reset filters"
                 className="inline-flex h-10 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#475569] transition-[border-color,color,transform] duration-150 ease-out hover:border-[#CBD5E1] hover:text-[#0F172A] active:scale-[0.98]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -209,13 +261,12 @@ export function FilterBar({
 
         {showMoreFilters ? (
           <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-            <select
-              aria-label="Work mode"
+            <SelectField
+              ariaLabel="Work mode"
               value={filters.workMode}
-              onChange={(event) =>
-                onUpdateFilters({ workMode: event.target.value as JobBoardFilters["workMode"] })
+              onChange={(value) =>
+                onUpdateFilters({ workMode: value as JobBoardFilters["workMode"] })
               }
-              className={SELECT_BASE_CLASS}
             >
               <option value="">All Work Modes</option>
               {(["remote", "hybrid", "onsite"] as const).map((mode) => (
@@ -223,17 +274,16 @@ export function FilterBar({
                   {WORK_MODE_LABELS[mode]}
                 </option>
               ))}
-            </select>
+            </SelectField>
 
-            <select
-              aria-label="Employment type"
+            <SelectField
+              ariaLabel="Employment type"
               value={filters.employmentType}
-              onChange={(event) =>
+              onChange={(value) =>
                 onUpdateFilters({
-                  employmentType: event.target.value as JobBoardFilters["employmentType"],
+                  employmentType: value as JobBoardFilters["employmentType"],
                 })
               }
-              className={SELECT_BASE_CLASS}
             >
               <option value="">All Job Types</option>
               {(["full_time", "part_time", "contract", "freelance"] as const).map((type) => (
@@ -241,17 +291,16 @@ export function FilterBar({
                   {EMPLOYMENT_TYPE_LABELS[type]}
                 </option>
               ))}
-            </select>
+            </SelectField>
 
-            <select
-              aria-label="Experience level"
+            <SelectField
+              ariaLabel="Experience level"
               value={filters.experienceLevel}
-              onChange={(event) =>
+              onChange={(value) =>
                 onUpdateFilters({
-                  experienceLevel: event.target.value as JobBoardFilters["experienceLevel"],
+                  experienceLevel: value as JobBoardFilters["experienceLevel"],
                 })
               }
-              className={SELECT_BASE_CLASS}
             >
               <option value="">All Levels</option>
               {(["entry", "mid", "senior", "lead"] as const).map((level) => (
@@ -259,13 +308,12 @@ export function FilterBar({
                   {EXPERIENCE_LEVEL_LABELS[level]}
                 </option>
               ))}
-            </select>
+            </SelectField>
 
-            <select
-              aria-label="Tools & Stack"
+            <SelectField
+              ariaLabel="Tools & Stack"
               value={filters.aiTool}
-              onChange={(event) => onUpdateFilters({ aiTool: event.target.value })}
-              className={SELECT_BASE_CLASS}
+              onChange={(value) => onUpdateFilters({ aiTool: value })}
             >
               <option value="">All Tools</option>
               {filters.aiTool &&
@@ -277,30 +325,29 @@ export function FilterBar({
                   {tool.value} ({tool.count})
                 </option>
               ))}
-            </select>
+            </SelectField>
 
-            <select
-              aria-label="Posted timeframe"
+            <SelectField
+              ariaLabel="Posted timeframe"
               value={filters.postedWithin}
-              onChange={(event) =>
+              onChange={(value) =>
                 onUpdateFilters({
-                  postedWithin: event.target.value as JobBoardFilters["postedWithin"],
+                  postedWithin: value as JobBoardFilters["postedWithin"],
                 })
               }
-              className={SELECT_BASE_CLASS}
             >
               {POSTED_WITHIN_OPTIONS.map((option) => (
                 <option key={option.value || "any"} value={option.value}>
                   {option.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
 
             <button
               type="button"
               aria-pressed={filters.hasSalary}
               onClick={() => onUpdateFilters({ hasSalary: !filters.hasSalary })}
-              className={`h-9 rounded-lg border px-2.5 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
+              className={`h-9 rounded-lg border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
                 filters.hasSalary
                   ? "border-[#1D4ED8] bg-[#1D4ED8] text-white"
                   : "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
