@@ -145,7 +145,7 @@ describe("buildJobFilterConditions", () => {
     expect(offCompiled.params).toEqual([true]);
   });
 
-  it("handles postedWithin filter across 24h, 3d, 7d, and 30d", () => {
+  it("handles postedWithin filter across 24h, 3d, 7d, 14d, and 30d", () => {
     const now = new Date("2026-12-06T12:00:00.000Z");
 
     const h24 = compileConditions({ postedWithin: "24h" }, now);
@@ -157,6 +157,9 @@ describe("buildJobFilterConditions", () => {
 
     const d7 = compileConditions({ postedWithin: "7d" }, now);
     expect(d7.params).toContainEqual(new Date("2026-11-29T12:00:00.000Z"));
+
+    const d14 = compileConditions({ postedWithin: "14d" }, now);
+    expect(d14.params).toContainEqual(new Date("2026-11-22T12:00:00.000Z"));
 
     const d30 = compileConditions({ postedWithin: "30d" }, now);
     expect(d30.params).toContainEqual(new Date("2026-11-06T12:00:00.000Z"));

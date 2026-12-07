@@ -68,6 +68,7 @@ export const POSTED_WITHIN_OPTIONS = [
   { value: "24h", label: "Last 24 hours" },
   { value: "3d", label: "Last 3 days" },
   { value: "7d", label: "Last 7 days" },
+  { value: "14d", label: "Last 14 days" },
   { value: "30d", label: "Last 30 days" },
 ] as const;
 
@@ -227,7 +228,7 @@ export interface JobBoardFilters {
   experienceLevel: ExperienceLevel | "";
   aiTool: string;
   hasSalary: boolean;
-  postedWithin: "" | "24h" | "3d" | "7d" | "30d";
+  postedWithin: "" | "24h" | "3d" | "7d" | "14d" | "30d";
   sort: "fresh" | "salary";
 }
 

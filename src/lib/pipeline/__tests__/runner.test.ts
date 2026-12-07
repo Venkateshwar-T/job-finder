@@ -912,6 +912,7 @@ describe("runIngestionPipeline", () => {
 
     const summary = await runIngestionPipeline({
       trigger: "cli",
+      maxJobAgeDays: 30,
       store,
       extractJob: extractSpy,
       getConnectorFn: () => ({
@@ -1168,6 +1169,88 @@ describe("runIngestionPipeline", () => {
     expect(sources[0].lastStatus).toBe("ok");
     expect(sources[0].consecutiveFailures).toBe(0);
     expect(jobs.some((j) => j.canonicalUrl.endsWith("/succeeds"))).toBe(true);
+  });
+
+  it("enforces the default 14-day freshness window by skipping older listings before extraction and expiring stale active jobs", async () => {
+    const now = new Date("2026-12-07T12:00:00Z");
+    const staleDate = new Date(now.getTime() - 16 * 24 * 60 * 60 * 1000);
+    const recentDate = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+
+    const { store, jobs } = createInMemoryStore({
+      sources: [makeSource({ id: "src-gh", connectorType: "greenhouse" })],
+      jobs: [
+        {
+          id: "job-expired-by-age",
+          canonicalUrl: "https://boards.greenhouse.io/acme/jobs/old-active",
+          fingerprint: "fp-old-active",
+          contentHash: "hash-old-active",
+          sourceId: "src-gh",
+          sourcePriority: 1,
+          title: "Video Editor",
+          companyName: "Acme",
+          companyWebsite: null,
+          companyLogoUrl: null,
+          locationRaw: "Remote",
+          workMode: "remote",
+          regionTags: [],
+          employmentType: "full_time",
+          roleCategory: "video_editor",
+          aiTools: [],
+          aiMentionSource: "none",
+          experienceLevel: "mid",
+          salaryMin: null,
+          salaryMax: null,
+          salaryCurrency: null,
+          salaryPeriod: null,
+          requirements: [],
+          summary: "Old active role.",
+          descriptionText: "Video editing.",
+          relevanceScore: 80,
+          freshnessScore: 40,
+          rankScore: 70,
+          postedAt: staleDate,
+          firstSeenAt: staleDate,
+          lastSeenAt: now,
+          isActive: true,
+        },
+      ],
+    });
+
+    const extractSpy = vi.fn(async (listing: RawJobListing) =>
+      makeExtracted({ companyName: listing.companyName }),
+    );
+
+    const summary = await runIngestionPipeline({
+      trigger: "cli",
+      store,
+      extractJob: extractSpy,
+      getConnectorFn: () => ({
+        type: "greenhouse",
+        fetchListings: async () => [
+          {
+            title: "Senior Video Editor (Stale)",
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/stale-new",
+            descriptionText: "Edit video with Runway.",
+            postedAt: staleDate,
+          },
+          {
+            title: "Senior Video Editor (Fresh)",
+            companyName: "Acme",
+            applyUrl: "https://boards.greenhouse.io/acme/jobs/fresh-new",
+            descriptionText: "Edit video with Runway.",
+            postedAt: recentDate,
+          },
+        ],
+      }),
+      now,
+    });
+
+    expect(extractSpy).toHaveBeenCalledTimes(1);
+    expect(summary.llmExtracted).toBe(1);
+    expect(summary.newInserted).toBe(1);
+    expect(summary.expiredMarked).toBe(1);
+    expect(jobs.find((j) => j.id === "job-expired-by-age")?.isActive).toBe(false);
   });
 });
 

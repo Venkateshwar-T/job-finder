@@ -36,7 +36,7 @@ const ExperienceLevelSchema = z.enum([
   "unknown",
 ]);
 
-const PostedWithinSchema = z.enum(["24h", "3d", "7d", "30d"]);
+const PostedWithinSchema = z.enum(["24h", "3d", "7d", "14d", "30d"]);
 
 const RegionSchema = z.enum(["india", "global_remote"]);
 

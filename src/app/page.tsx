@@ -61,7 +61,7 @@ const VALID_EXPERIENCE_LEVELS = new Set<ExperienceLevel>([
   "unknown",
 ]);
 
-const VALID_POSTED_WITHIN = new Set<PostedWithin>(["24h", "3d", "7d", "30d"]);
+const VALID_POSTED_WITHIN = new Set<PostedWithin>(["24h", "3d", "7d", "14d", "30d"]);
 const VALID_SORTS = new Set<JobBoardFilters["sort"]>(["fresh", "salary"]);
 
 function getSingleParam(

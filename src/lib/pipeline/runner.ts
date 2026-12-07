@@ -34,6 +34,7 @@ import type {
 } from "./types";
 
 export const DEFAULT_GEMINI_CONCURRENCY = 4;
+export const DEFAULT_MAX_JOB_AGE_DAYS = 14;
 export const DEDUPE_WINDOW_DAYS = 45;
 export const CIRCUIT_BREAKER_THRESHOLD = 10;
 
@@ -158,6 +159,7 @@ export interface RunIngestionPipelineOptions {
   sourceLimit?: number;
   concurrency?: number;
   minExtractionIntervalMs?: number;
+  maxJobAgeDays?: number | null;
   db?: Database;
   store?: IngestionStore;
   extractJob?: (listing: RawJobListing) => Promise<ExtractedJobData>;
@@ -806,15 +808,24 @@ export async function upsertExtractedJob(
 async function refreshActiveJobScores(
   store: IngestionStore,
   now: Date,
-): Promise<void> {
+  maxAgeMs: number | null,
+): Promise<number> {
   const activeJobs = await store.listActiveJobsForScoring();
   const updates: Array<{
     id: string;
     freshnessScore: number;
     rankScore: number;
   }> = [];
+  let expiredCount = 0;
 
   for (const job of activeJobs) {
+    const referenceDate = job.postedAt ?? job.firstSeenAt;
+    if (maxAgeMs !== null && now.getTime() - referenceDate.getTime() > maxAgeMs) {
+      await store.updateJobById(job.id, { isActive: false });
+      expiredCount += 1;
+      continue;
+    }
+
     const { freshnessScore, rankScore } = computeJobScores({
       relevanceScore: job.relevanceScore,
       aiMentionSource: job.aiMentionSource,
@@ -822,7 +833,7 @@ async function refreshActiveJobScores(
       aiTools: job.aiTools,
       salaryMin: job.salaryMin,
       salaryMax: job.salaryMax,
-      referenceDate: job.postedAt ?? job.firstSeenAt,
+      referenceDate,
       now,
     });
 
@@ -837,6 +848,8 @@ async function refreshActiveJobScores(
   if (updates.length > 0) {
     await store.updateJobScores(updates);
   }
+
+  return expiredCount;
 }
 
 interface CandidateForExtraction {
@@ -855,6 +868,14 @@ export async function runIngestionPipeline(
   options: RunIngestionPipelineOptions,
 ): Promise<IngestionSummary> {
   const now = options.now ?? new Date();
+  const maxAgeDays =
+    options.maxJobAgeDays === undefined
+      ? DEFAULT_MAX_JOB_AGE_DAYS
+      : options.maxJobAgeDays;
+  const maxAgeMs =
+    typeof maxAgeDays === "number" && Number.isFinite(maxAgeDays) && maxAgeDays > 0
+      ? maxAgeDays * MS_PER_DAY
+      : null;
   const concurrency = options.concurrency ?? DEFAULT_GEMINI_CONCURRENCY;
   const paceExtraction = createExtractionPacer(
     resolveGeminiMinIntervalMs(options),
@@ -905,6 +926,22 @@ export async function runIngestionPipeline(
           let existingByUrl: StoredJobRecord | null;
           try {
             existingByUrl = await store.findJobByCanonicalUrl(canonicalUrl);
+
+            const ageReference = listing.postedAt ?? existingByUrl?.postedAt ?? null;
+            if (
+              maxAgeMs !== null &&
+              ageReference !== null &&
+              now.getTime() - ageReference.getTime() > maxAgeMs
+            ) {
+              if (existingByUrl?.isActive) {
+                await store.updateJobById(existingByUrl.id, {
+                  isActive: false,
+                  lastSeenAt: now,
+                });
+                expiredMarked += 1;
+              }
+              continue;
+            }
 
             if (existingByUrl && existingByUrl.contentHash === contentHash) {
               const { freshnessScore, rankScore } = computeJobScores({
@@ -1029,7 +1066,7 @@ export async function runIngestionPipeline(
       }
     }
 
-    await refreshActiveJobScores(store, now);
+    expiredMarked += await refreshActiveJobScores(store, now, maxAgeMs);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     errors.push({ sourceId: "pipeline", message });

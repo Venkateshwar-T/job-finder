@@ -23,7 +23,7 @@ import {
   type WorkMode,
 } from "./schema";
 
-export type PostedWithin = "24h" | "3d" | "7d" | "30d";
+export type PostedWithin = "24h" | "3d" | "7d" | "14d" | "30d";
 export type PublicJobSort = "relevant" | "fresh" | "salary";
 export type RegionFilter = "india" | "global_remote";
 
@@ -183,6 +183,7 @@ const POSTED_WITHIN_MS: Record<PostedWithin, number> = {
   "24h": 24 * 60 * 60 * 1000,
   "3d": 3 * 24 * 60 * 60 * 1000,
   "7d": 7 * 24 * 60 * 60 * 1000,
+  "14d": 14 * 24 * 60 * 60 * 1000,
   "30d": 30 * 24 * 60 * 60 * 1000,
 };
 
