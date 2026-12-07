@@ -157,11 +157,51 @@ export interface RunIngestionPipelineOptions {
   trigger: IngestionTrigger;
   sourceLimit?: number;
   concurrency?: number;
+  minExtractionIntervalMs?: number;
   db?: Database;
   store?: IngestionStore;
   extractJob?: (listing: RawJobListing) => Promise<ExtractedJobData>;
   getConnectorFn?: (type: ConnectorType) => SourceConnector;
   now?: Date;
+}
+
+const DEFAULT_GEMINI_RPM_LIMIT = 14;
+
+export function resolveGeminiMinIntervalMs(
+  options: Pick<RunIngestionPipelineOptions, "minExtractionIntervalMs" | "extractJob">,
+): number {
+  if (options.minExtractionIntervalMs !== undefined) {
+    return Math.max(0, options.minExtractionIntervalMs);
+  }
+  if (options.extractJob) {
+    return 0;
+  }
+  const rawRpm = process.env.GEMINI_RPM_LIMIT;
+  const parsedRpm =
+    rawRpm !== undefined && rawRpm.trim() !== ""
+      ? Number(rawRpm)
+      : DEFAULT_GEMINI_RPM_LIMIT;
+  if (!Number.isFinite(parsedRpm) || parsedRpm <= 0) {
+    return 0;
+  }
+  return Math.ceil(60_000 / parsedRpm);
+}
+
+function createExtractionPacer(minIntervalMs: number): () => Promise<void> {
+  if (minIntervalMs <= 0) {
+    return async () => {};
+  }
+
+  let nextAvailableAt = 0;
+  return async () => {
+    const nowMs = Date.now();
+    const scheduledAt = Math.max(nowMs, nextAvailableAt);
+    nextAvailableAt = scheduledAt + minIntervalMs;
+    const waitMs = scheduledAt - nowMs;
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  };
 }
 
 export interface IngestionSummary {
@@ -805,6 +845,9 @@ export async function runIngestionPipeline(
 ): Promise<IngestionSummary> {
   const now = options.now ?? new Date();
   const concurrency = options.concurrency ?? DEFAULT_GEMINI_CONCURRENCY;
+  const paceExtraction = createExtractionPacer(
+    resolveGeminiMinIntervalMs(options),
+  );
   const store =
     options.store ?? createDrizzleIngestionStore(options.db ?? getDb());
   const extractJob = options.extractJob ?? extractJobWithGemini;
@@ -903,6 +946,7 @@ export async function runIngestionPipeline(
           concurrency,
           async (candidate) => {
             try {
+              await paceExtraction();
               const extracted = await extractJob(candidate.listing);
               return { candidate, extracted, error: null as string | null };
             } catch (error) {

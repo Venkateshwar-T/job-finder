@@ -1367,4 +1367,66 @@ describe("sources-seed", () => {
     expect(rows).toHaveLength(entries.length);
     expect(rows[0].isActive).toBe(false);
   });
+
+  it("paces consecutive extraction calls across concurrency when minExtractionIntervalMs is set", async () => {
+    vi.useFakeTimers();
+    try {
+      const { store } = createInMemoryStore({
+        sources: [makeSource({ id: "src-1", priorityTier: 1 })],
+      });
+      const callTimestamps: number[] = [];
+      const extractJob = vi.fn(async (listing: RawJobListing) => {
+        callTimestamps.push(Date.now());
+        return makeExtracted({
+          summary: `Extracted ${listing.title}`,
+        });
+      });
+
+      const runPromise = runIngestionPipeline({
+        trigger: "cli",
+        store,
+        concurrency: 4,
+        minExtractionIntervalMs: 1_000,
+        extractJob,
+        getConnectorFn: () => ({
+          type: "greenhouse",
+          async fetchListings() {
+            return [
+              {
+                title: "Video Editor 1",
+                companyName: "Acme Studios",
+                applyUrl: "https://boards.greenhouse.io/acme/jobs/1",
+                locationRaw: "Remote",
+                descriptionText: "Video editing with Runway Gen-3.",
+              },
+              {
+                title: "Video Editor 2",
+                companyName: "Acme Studios",
+                applyUrl: "https://boards.greenhouse.io/acme/jobs/2",
+                locationRaw: "Remote",
+                descriptionText: "Video editing with Runway Gen-3.",
+              },
+              {
+                title: "Video Editor 3",
+                companyName: "Acme Studios",
+                applyUrl: "https://boards.greenhouse.io/acme/jobs/3",
+                locationRaw: "Remote",
+                descriptionText: "Video editing with Runway Gen-3.",
+              },
+            ];
+          },
+        }),
+      });
+
+      await vi.advanceTimersByTimeAsync(2_500);
+      const summary = await runPromise;
+
+      expect(summary.newInserted).toBe(3);
+      expect(callTimestamps).toHaveLength(3);
+      expect(callTimestamps[1] - callTimestamps[0]).toBeGreaterThanOrEqual(1_000);
+      expect(callTimestamps[2] - callTimestamps[1]).toBeGreaterThanOrEqual(1_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

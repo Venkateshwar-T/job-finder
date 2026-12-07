@@ -383,19 +383,53 @@ function isTransientError(error: unknown): boolean {
   );
 }
 
+const MAX_SERVER_RETRY_DELAY_MS = 65_000;
+
+export function parseServerRetryDelayMs(error: unknown): number | null {
+  const message =
+    error instanceof Error ? error.message : String(error ?? "");
+
+  const phraseMatch = message.match(/retry\s+in\s+(\d+(?:\.\d+)?)s/i);
+  if (phraseMatch) {
+    const seconds = Number(phraseMatch[1]);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(
+        MAX_SERVER_RETRY_DELAY_MS,
+        Math.ceil(seconds * 1_000) + 1_000,
+      );
+    }
+  }
+
+  const jsonMatch = message.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i);
+  if (jsonMatch) {
+    const seconds = Number(jsonMatch[1]);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(
+        MAX_SERVER_RETRY_DELAY_MS,
+        Math.ceil(seconds * 1_000) + 1_000,
+      );
+    }
+  }
+
+  return null;
+}
+
 function computeRetryDelay(
   retryAttempt: number,
   retryDelayMs?: number | ((retryAttempt: number) => number),
+  error?: unknown,
 ): number {
   if (typeof retryDelayMs === "function") {
     return Math.max(0, retryDelayMs(retryAttempt));
   }
 
-  const baseMs = retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
-  if (baseMs <= 0) {
-    return 0;
+  if (retryDelayMs !== undefined) {
+    return retryDelayMs <= 0 ? 0 : retryDelayMs * 3 ** retryAttempt;
   }
-  return baseMs * 3 ** retryAttempt;
+
+  const backoffMs = DEFAULT_RETRY_DELAY_MS * 3 ** retryAttempt;
+  const serverDelayMs = parseServerRetryDelayMs(error) ?? 0;
+  return Math.max(backoffMs, serverDelayMs);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -507,7 +541,7 @@ export async function extractJobWithGemini(
         );
       }
 
-      const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs);
+      const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs, error);
       await sleep(delayMs);
     }
   }

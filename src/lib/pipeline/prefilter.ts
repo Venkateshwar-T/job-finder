@@ -20,6 +20,8 @@ const CREATIVE_ROLE_RULES: SignalRule[] = [
   { label: "ugc strategist", pattern: /\bugc\s+(?:strategist|specialist|editor|producer)\b/i },
   { label: "photographer", pattern: /\b(?:photographer|photo\s+editor|photo\s+retoucher|retoucher|photography)\b/i },
   { label: "creative producer", pattern: /\bcreative\s+(?:producer|director)\b/i },
+  { label: "creator in residence", pattern: /\bcreator\s+in\s+residence\b/i },
+  { label: "video strategist", pattern: /\bvideo\s+strategist\b/i },
   { label: "motion designer", pattern: /\bmotion\s+(?:designer|graphics|artist)\b/i },
   { label: "creative technologist", pattern: /\bcreative\s+technologist\b/i },
   { label: "videographer", pattern: /\b(?:videographer|cinematographer|filmmaker|colorist)\b/i },
@@ -59,8 +61,26 @@ const AI_CREATIVE_TOOL_RULES: SignalRule[] = [
 const HARD_EXCLUDE_RULES: SignalRule[] = [
   { label: "kubernetes", pattern: /\bkubernetes\b/i },
   { label: "devops", pattern: /\b(?:devops|site\s+reliability|sre)\b/i },
-  { label: "pure engineering role", pattern: /\b(?:backend|platform|systems|infrastructure|firmware|embedded|data|mlops|software)\s+engineer\b/i },
-  { label: "account executive", pattern: /\baccount\s+executive\b/i },
+  {
+    label: "pure engineering role",
+    pattern:
+      /\b(?:backend|platform|systems|infrastructure|firmware|embedded|data|mlops|software|full[-\s]?stack|frontend|front[-\s]?end|mobile|android|ios|security|secops|solutions|forward\s+deployed|research|ml|applied\s+ai|product|electrical|mechanical|developer\s+experience|website\s+growth)\s+engineer\b/i,
+  },
+  {
+    label: "science/hardware",
+    pattern:
+      /\b(?:research\s+scientist|applied\s+(?:research\s+)?scientist|data\s+scientist|hardware\s+physicist|research\s+intern)\b/i,
+  },
+  {
+    label: "product/legal/finance/ops",
+    pattern:
+      /\b(?:product\s+manager|privacy\s+counsel|commercial\s+counsel|legal\s+operations|billing\s+operations|revenue\s+operations|deal\s+operations|company\s+operations|equity\s+administrator|finance\s+systems|qa\s+analyst|engineering\s+manager|talent\s+partner|technical\s+recruiter|gtm\s+systems\s+architect)\b/i,
+  },
+  {
+    label: "sales/account/cs",
+    pattern:
+      /\b(?:account\s+executive|account\s+manager|account\s+management|customer\s+success|sales\s+development|sales\s+lead|partner\s+manager|partnerships\s+lead|deployment\s+strategist|adoption\s+strategist)\b/i,
+  },
   { label: "medical/nursing", pattern: /\b(?:registered\s+nurse|nurse\s+practitioner|nursing|physician|pharmacist)\b/i },
   { label: "accounting", pattern: /\b(?:accountant|bookkeeper|certified\s+public\s+accountant|\bcpa\b|tax\s+manager)\b/i },
   { label: "warehouse/logistics", pattern: /\b(?:warehouse\s+(?:associate|worker|manager)|forklift|cdl\s+driver|truck\s+driver|freight\s+broker)\b/i },

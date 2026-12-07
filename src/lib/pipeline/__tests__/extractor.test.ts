@@ -415,4 +415,38 @@ describe("extractJobWithGemini", () => {
     ).rejects.toThrow(/non-retryable error/i);
     expect(anchoredClient).toHaveBeenCalledTimes(1);
   });
+
+  it("honors Gemini 429 retryDelay hint (+1s buffer, capped at 65s) when retryDelayMs is not overridden", async () => {
+    vi.useFakeTimers();
+    try {
+      let attempts = 0;
+      const client = vi.fn<GeminiGenerateFn>(async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(
+            new Error(
+              '{"error":{"code":429,"message":"Please retry in 12.4s.","status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"12s"}]}}',
+            ),
+            { status: 429 },
+          );
+        }
+        return { text: JSON.stringify(makeValidPayload()) };
+      });
+
+      const promise = extractJobWithGemini(makeListing(), {
+        client,
+        maxRetries: 1,
+      });
+
+      await vi.advanceTimersByTimeAsync(13_399);
+      expect(client).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      const result = await promise;
+      expect(client).toHaveBeenCalledTimes(2);
+      expect(result.companyName).toBe("Studio Frame");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

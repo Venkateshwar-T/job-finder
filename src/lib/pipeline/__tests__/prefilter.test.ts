@@ -155,4 +155,34 @@ describe("prefilterListing", () => {
       expect(matched.matchedSignals).toContain("flux");
     }
   });
+
+  it("rejects corporate, legal, sales, and engineering roles even when company boilerplate mentions AI media tools", () => {
+    const boilerplate =
+      "About us: we build AI video, ElevenLabs voice, and Runway creative generation tools.";
+
+    for (const title of [
+      "Full-Stack Engineer - Studio",
+      "Privacy Counsel",
+      "Account Manager - Japan",
+      "Customer Success Manager",
+      "Billing Operations Manager",
+      "Deployment Strategist - Mexico",
+      "Product Manager, Enterprise",
+    ]) {
+      const res = prefilterListing({ title, descriptionText: boilerplate });
+      expect(res.keep).toBe(false);
+    }
+
+    for (const creativeTitle of [
+      "Video Strategist",
+      "Creator In Residence (Instagram)",
+      "AI Video Creator",
+    ]) {
+      const res = prefilterListing({
+        title: creativeTitle,
+        descriptionText: boilerplate,
+      });
+      expect(res.keep).toBe(true);
+    }
+  });
 });
