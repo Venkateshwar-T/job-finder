@@ -38,7 +38,7 @@ const ExperienceLevelSchema = z.enum([
 
 const PostedWithinSchema = z.enum(["24h", "3d", "7d", "14d", "30d"]);
 
-const RegionSchema = z.enum(["india", "global_remote"]);
+const RegionSchema = z.enum(["india", "usa", "uk", "japan", "global_remote"]);
 
 const SortSchema = z.enum(["relevant", "fresh", "salary"]);
 
@@ -219,6 +219,9 @@ export async function GET(request: NextRequest) {
     return jsonWithCors({
       items: page.jobs.map(sanitizePublicJob),
       nextCursor: page.nextCursor,
+      ...(typeof page.totalCount === "number"
+        ? { totalCount: page.totalCount }
+        : {}),
     });
   } catch (error) {
     console.error("[api/v1/jobs] Failed to query public jobs:", error);

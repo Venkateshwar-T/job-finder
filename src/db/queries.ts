@@ -25,7 +25,7 @@ import {
 
 export type PostedWithin = "24h" | "3d" | "7d" | "14d" | "30d";
 export type PublicJobSort = "relevant" | "fresh" | "salary";
-export type RegionFilter = "india" | "global_remote";
+export type RegionFilter = "india" | "usa" | "uk" | "japan" | "global_remote";
 
 export interface PublicSalary {
   min: number | null;
@@ -81,6 +81,7 @@ export interface PublicJobsQueryParams {
 export interface PublicJobsPage {
   jobs: PublicJobSummary[];
   nextCursor: string | null;
+  totalCount?: number;
 }
 
 export interface FacetCount {
@@ -97,7 +98,13 @@ export interface PublicMeta {
   totalActive: number;
   hiddenAiCount: number;
   indiaCount: number;
-  regionCounts?: Record<RegionFilter, RegionMetaCounts>;
+  regionCounts?: {
+    india: RegionMetaCounts;
+    global_remote: RegionMetaCounts;
+    usa?: RegionMetaCounts;
+    uk?: RegionMetaCounts;
+    japan?: RegionMetaCounts;
+  };
   roleCategories: Record<string, number>;
   workModes: Record<string, number>;
   employmentTypes: Record<string, number>;
@@ -274,6 +281,15 @@ export function decodeCursor(cursor?: string): number {
 const INDIA_LOCATION_PG_REGEX =
   "\\m(india|bengaluru|bangalore|mumbai|delhi|ncr|gurugram|gurgaon|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|kochi|chandigarh|indore)\\M";
 
+const USA_LOCATION_PG_REGEX =
+  "\\m(usa|u\\.s\\.|united states|us remote|new york|nyc|san francisco|los angeles|austin|seattle|chicago|boston|miami|california|texas|florida|est|pst|cst|mst)\\M";
+
+const UK_LOCATION_PG_REGEX =
+  "\\m(uk|u\\.k\\.|united kingdom|london|manchester|bristol|edinburgh|england|scotland|great britain|gbp|bst|gmt)\\M";
+
+const JAPAN_LOCATION_PG_REGEX =
+  "\\m(japan|tokyo|osaka|kyoto|yokohama|fukuoka|shibuya|jp|jpy|jst)\\M";
+
 const GLOBAL_REMOTE_PG_REGEX = "\\m(worldwide|anywhere|global)\\M";
 
 export function buildJobFilterConditions(
@@ -335,6 +351,30 @@ export function buildJobFilterConditions(
     );
     if (indiaCondition) {
       conditions.push(indiaCondition);
+    }
+  } else if (params.region === "usa") {
+    const usaCondition = or(
+      sql`${jobs.regionTags} && ARRAY['US', 'USA', 'us', 'usa', 'United States']::text[]`,
+      sql`${jobs.locationRaw} ~* ${USA_LOCATION_PG_REGEX}`,
+    );
+    if (usaCondition) {
+      conditions.push(usaCondition);
+    }
+  } else if (params.region === "uk") {
+    const ukCondition = or(
+      sql`${jobs.regionTags} && ARRAY['UK', 'uk', 'United Kingdom']::text[]`,
+      sql`${jobs.locationRaw} ~* ${UK_LOCATION_PG_REGEX}`,
+    );
+    if (ukCondition) {
+      conditions.push(ukCondition);
+    }
+  } else if (params.region === "japan") {
+    const japanCondition = or(
+      sql`${jobs.regionTags} && ARRAY['Japan', 'japan', 'JP', 'jp']::text[]`,
+      sql`${jobs.locationRaw} ~* ${JAPAN_LOCATION_PG_REGEX}`,
+    );
+    if (japanCondition) {
+      conditions.push(japanCondition);
     }
   } else if (params.region === "global_remote") {
     const globalCondition = and(
@@ -401,22 +441,37 @@ export async function queryPublicJobs(
   const limit = clampLimit(params.limit);
   const offset = decodeCursor(params.cursor);
   const conditions = buildJobFilterConditions(params);
+  const whereClause = and(...conditions);
   const orderByClauses = buildJobOrderBy(params.sort);
 
-  const rows = await db
+  const rowsPromise = db
     .select(PUBLIC_JOB_SUMMARY_COLUMNS)
     .from(jobs)
-    .where(and(...conditions))
+    .where(whereClause)
     .orderBy(...orderByClauses)
     .limit(limit + 1)
     .offset(offset);
 
+  // Only count on page 1 so infinite-scroll cursor requests stay minimal.
+  const countPromise =
+    offset === 0
+      ? db
+          .select({ cnt: sql<number>`count(*)::int` })
+          .from(jobs)
+          .where(whereClause)
+      : Promise.resolve(null);
+
+  const [rows, countRows] = await Promise.all([rowsPromise, countPromise]);
+
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const totalCount =
+    countRows && countRows.length > 0 ? Number(countRows[0].cnt) : undefined;
 
   return {
     jobs: pageRows.map(toPublicJobSummary),
     nextCursor: hasMore ? encodeCursor(offset + limit) : null,
+    ...(totalCount !== undefined ? { totalCount } : {}),
   };
 }
 
@@ -449,6 +504,9 @@ interface MetaGroupingRow extends Record<string, unknown> {
   cnt: number;
   hidden_ai_cnt: number;
   india_cnt: number;
+  usa_cnt: number;
+  uk_cnt: number;
+  japan_cnt: number;
   global_remote_cnt: number;
 }
 
@@ -465,6 +523,18 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
           WHERE ${jobs.regionTags} && ARRAY['India', 'india']::text[]
              OR ${jobs.locationRaw} ~* ${INDIA_LOCATION_PG_REGEX}
         )::int AS india_cnt,
+        count(*) FILTER (
+          WHERE ${jobs.regionTags} && ARRAY['US', 'USA', 'us', 'usa', 'United States']::text[]
+             OR ${jobs.locationRaw} ~* ${USA_LOCATION_PG_REGEX}
+        )::int AS usa_cnt,
+        count(*) FILTER (
+          WHERE ${jobs.regionTags} && ARRAY['UK', 'uk', 'United Kingdom']::text[]
+             OR ${jobs.locationRaw} ~* ${UK_LOCATION_PG_REGEX}
+        )::int AS uk_cnt,
+        count(*) FILTER (
+          WHERE ${jobs.regionTags} && ARRAY['Japan', 'japan', 'JP', 'jp']::text[]
+             OR ${jobs.locationRaw} ~* ${JAPAN_LOCATION_PG_REGEX}
+        )::int AS japan_cnt,
         count(*) FILTER (
           WHERE ${jobs.workMode} = 'remote'
             AND (
@@ -494,9 +564,15 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
   let totalActive = 0;
   let hiddenAiCount = 0;
   let indiaCount = 0;
+  let usaCount = 0;
+  let ukCount = 0;
+  let japanCount = 0;
   let globalRemoteCount = 0;
   const roleCategories: Record<string, number> = {};
   const indiaRoleCategories: Record<string, number> = {};
+  const usaRoleCategories: Record<string, number> = {};
+  const ukRoleCategories: Record<string, number> = {};
+  const japanRoleCategories: Record<string, number> = {};
   const globalRemoteRoleCategories: Record<string, number> = {};
   const workModes: Record<string, number> = {};
   const employmentTypes: Record<string, number> = {};
@@ -511,12 +587,27 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
       totalActive = cnt;
       hiddenAiCount = Number(row.hidden_ai_cnt ?? 0);
       indiaCount = Number(row.india_cnt ?? 0);
+      usaCount = Number(row.usa_cnt ?? 0);
+      ukCount = Number(row.uk_cnt ?? 0);
+      japanCount = Number(row.japan_cnt ?? 0);
       globalRemoteCount = Number(row.global_remote_cnt ?? 0);
     } else if (row.role_category !== null) {
       roleCategories[row.role_category] = cnt;
       const indiaCatCount = Number(row.india_cnt ?? 0);
       if (indiaCatCount > 0) {
         indiaRoleCategories[row.role_category] = indiaCatCount;
+      }
+      const usaCatCount = Number(row.usa_cnt ?? 0);
+      if (usaCatCount > 0) {
+        usaRoleCategories[row.role_category] = usaCatCount;
+      }
+      const ukCatCount = Number(row.uk_cnt ?? 0);
+      if (ukCatCount > 0) {
+        ukRoleCategories[row.role_category] = ukCatCount;
+      }
+      const japanCatCount = Number(row.japan_cnt ?? 0);
+      if (japanCatCount > 0) {
+        japanRoleCategories[row.role_category] = japanCatCount;
       }
       const globalCatCount = Number(row.global_remote_cnt ?? 0);
       if (globalCatCount > 0) {
@@ -537,6 +628,18 @@ export async function getPublicMeta(db: Database = getDb()): Promise<PublicMeta>
       india: {
         totalActive: indiaCount,
         roleCategories: indiaRoleCategories,
+      },
+      usa: {
+        totalActive: usaCount,
+        roleCategories: usaRoleCategories,
+      },
+      uk: {
+        totalActive: ukCount,
+        roleCategories: ukRoleCategories,
+      },
+      japan: {
+        totalActive: japanCount,
+        roleCategories: japanRoleCategories,
       },
       global_remote: {
         totalActive: globalRemoteCount,
