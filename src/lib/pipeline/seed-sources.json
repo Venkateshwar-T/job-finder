@@ -88,28 +88,6 @@
     "isActive": true
   },
   {
-    "name": "InMobi",
-    "connectorType": "greenhouse",
-    "priorityTier": 1,
-    "config": {
-      "boardToken": "inmobi",
-      "companyName": "InMobi",
-      "companyWebsite": "https://www.inmobi.com"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Glance",
-    "connectorType": "greenhouse",
-    "priorityTier": 1,
-    "config": {
-      "boardToken": "glance",
-      "companyName": "Glance",
-      "companyWebsite": "https://glance.com"
-    },
-    "isActive": true
-  },
-  {
     "name": "Kapwing",
     "connectorType": "lever",
     "priorityTier": 1,
@@ -121,197 +99,113 @@
     "isActive": true
   },
   {
-    "name": "Spotify",
-    "connectorType": "lever",
-    "priorityTier": 1,
+    "name": "SerpApi - AI Video Editor Remote",
+    "connectorType": "serpapi",
+    "priorityTier": 2,
     "config": {
-      "company": "spotify",
-      "companyName": "Spotify",
-      "companyWebsite": "https://www.spotify.com"
+      "query": "\"AI video editor\" remote",
+      "ltype": "1",
+      "hl": "en",
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "serpapi",
+      "quotaGroupLimit": 240
     },
     "isActive": true
   },
   {
-    "name": "Pocket FM",
-    "connectorType": "lever",
-    "priorityTier": 1,
+    "name": "SerpApi - Video Editor Remote",
+    "connectorType": "serpapi",
+    "priorityTier": 2,
     "config": {
-      "company": "pocketfm",
-      "companyName": "Pocket FM",
-      "companyWebsite": "https://pocketfm.com"
+      "query": "\"video editor\" remote",
+      "ltype": "1",
+      "hl": "en",
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "serpapi",
+      "quotaGroupLimit": 240
     },
     "isActive": true
   },
   {
-    "name": "CRED",
-    "connectorType": "lever",
-    "priorityTier": 1,
+    "name": "SerpApi - AI Video Editor Remote India",
+    "connectorType": "serpapi",
+    "priorityTier": 2,
     "config": {
-      "company": "cred",
-      "companyName": "CRED",
-      "companyWebsite": "https://cred.club"
+      "query": "\"AI video editor\" remote India",
+      "gl": "in",
+      "ltype": "1",
+      "hl": "en",
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "serpapi",
+      "quotaGroupLimit": 240
     },
     "isActive": true
   },
   {
-    "name": "Meesho",
-    "connectorType": "lever",
-    "priorityTier": 1,
+    "name": "SerpApi - Video Editor Remote India",
+    "connectorType": "serpapi",
+    "priorityTier": 2,
     "config": {
-      "company": "meesho",
-      "companyName": "Meesho",
-      "companyWebsite": "https://www.meesho.com"
+      "query": "\"video editor\" remote India",
+      "gl": "in",
+      "ltype": "1",
+      "hl": "en",
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "serpapi",
+      "quotaGroupLimit": 240
     },
     "isActive": true
   },
   {
-    "name": "Paytm",
-    "connectorType": "lever",
-    "priorityTier": 1,
+    "name": "JSearch - AI Video Editor Remote",
+    "connectorType": "jsearch",
+    "priorityTier": 2,
     "config": {
-      "company": "paytm",
-      "companyName": "Paytm",
-      "companyWebsite": "https://paytm.com"
+      "query": "AI video editor",
+      "remoteOnly": true,
+      "datePosted": "month",
+      "numPages": 1,
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "jsearch",
+      "quotaGroupLimit": 190
     },
     "isActive": true
   },
   {
-    "name": "RemoteOK",
-    "connectorType": "remoteok",
-    "priorityTier": 3,
+    "name": "JSearch - YouTube & Reels Video Editor Remote",
+    "connectorType": "jsearch",
+    "priorityTier": 2,
     "config": {
-      "feedUrl": "https://remoteok.com/api"
+      "query": "youtube OR reels OR short form video editor",
+      "remoteOnly": true,
+      "datePosted": "month",
+      "numPages": 1,
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "jsearch",
+      "quotaGroupLimit": 190
     },
     "isActive": true
   },
   {
-    "name": "We Work Remotely - Design",
-    "connectorType": "weworkremotely",
-    "priorityTier": 3,
+    "name": "JSearch - Video Editor Remote India",
+    "connectorType": "jsearch",
+    "priorityTier": 2,
     "config": {
-      "feedUrl": "https://weworkremotely.com/categories/remote-design-jobs.rss"
-    },
-    "isActive": true
-  },
-  {
-    "name": "We Work Remotely - Sales & Marketing",
-    "connectorType": "weworkremotely",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Remotive - Design",
-    "connectorType": "remotive",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://remotive.com/api/remote-jobs",
-      "category": "design"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Remotive - Marketing",
-    "connectorType": "remotive",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://remotive.com/api/remote-jobs",
-      "category": "marketing"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Jobicy",
-    "connectorType": "jobicy",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
-      "count": 50
-    },
-    "isActive": true
-  },
-  {
-    "name": "Jobicy - India",
-    "connectorType": "jobicy",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
-      "geo": "india",
-      "count": 50
-    },
-    "isActive": true
-  },
-  {
-    "name": "Jobicy - APAC",
-    "connectorType": "jobicy",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
-      "geo": "apac",
-      "count": 50
-    },
-    "isActive": true
-  },
-  {
-    "name": "Jobicy - Video Editing",
-    "connectorType": "jobicy",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
-      "tag": "video-editing",
-      "count": 50
-    },
-    "isActive": true
-  },
-  {
-    "name": "Remote First Jobs - Marketing",
-    "connectorType": "rss",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://remotefirstjobs.com/rss/jobs/marketing.rss",
-      "workModeHint": "remote"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Jobscollider - Marketing",
-    "connectorType": "rss",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://jobscollider.com/remote-marketing-jobs.rss",
-      "workModeHint": "remote"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Jobscollider - Design",
-    "connectorType": "rss",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://jobscollider.com/remote-design-jobs.rss",
-      "workModeHint": "remote"
-    },
-    "isActive": true
-  },
-  {
-    "name": "RealWorkFromAnywhere",
-    "connectorType": "rss",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://www.realworkfromanywhere.com/rss.xml",
-      "workModeHint": "remote"
-    },
-    "isActive": true
-  },
-  {
-    "name": "Himalayas",
-    "connectorType": "himalayas",
-    "priorityTier": 3,
-    "config": {
-      "feedUrl": "https://himalayas.app/jobs/api",
-      "limit": 50
+      "query": "video editor",
+      "country": "in",
+      "remoteOnly": true,
+      "datePosted": "month",
+      "numPages": 1,
+      "minFetchIntervalHours": 24,
+      "monthlyQuotaLimit": 31,
+      "quotaGroup": "jsearch",
+      "quotaGroupLimit": 190
     },
     "isActive": true
   },
@@ -422,6 +316,126 @@
     "config": {
       "feedUrl": "https://himalayas.app/jobs/api/search?q=social+media+manager",
       "maxPages": 2
+    },
+    "isActive": true
+  },
+  {
+    "name": "RemoteOK",
+    "connectorType": "remoteok",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://remoteok.com/api"
+    },
+    "isActive": true
+  },
+  {
+    "name": "We Work Remotely - Design",
+    "connectorType": "weworkremotely",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://weworkremotely.com/categories/remote-design-jobs.rss"
+    },
+    "isActive": true
+  },
+  {
+    "name": "We Work Remotely - Sales & Marketing",
+    "connectorType": "weworkremotely",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy - India",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "geo": "india",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy - APAC",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "geo": "apac",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobicy - Video Editing",
+    "connectorType": "jobicy",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobicy.com/api/v2/remote-jobs",
+      "tag": "video-editing",
+      "count": 50
+    },
+    "isActive": true
+  },
+  {
+    "name": "Remote First Jobs - Marketing",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://remotefirstjobs.com/rss/jobs/marketing.rss",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobscollider - Marketing",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobscollider.com/remote-marketing-jobs.rss",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Jobscollider - Design",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://jobscollider.com/remote-design-jobs.rss",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "RealWorkFromAnywhere",
+    "connectorType": "rss",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://www.realworkfromanywhere.com/rss.xml",
+      "workModeHint": "remote"
+    },
+    "isActive": true
+  },
+  {
+    "name": "Himalayas",
+    "connectorType": "himalayas",
+    "priorityTier": 3,
+    "config": {
+      "feedUrl": "https://himalayas.app/jobs/api",
+      "limit": 50
     },
     "isActive": true
   }

@@ -60,7 +60,7 @@ describe("prefilterListing", () => {
     expect(result.matchedSignals.length).toBeGreaterThan(0);
   });
 
-  it("keeps Social Media Manager, Photographer, and Content Creator without AI keywords", () => {
+  it("rejects standalone Social Media Manager, Photographer, and Content Creator without video editing title signals", () => {
     const social = prefilterListing({
       title: "Social Media Manager",
       descriptionText:
@@ -74,12 +74,19 @@ describe("prefilterListing", () => {
     const creator = prefilterListing({
       title: "Content Creator",
       descriptionText:
-        "Script, film, and publish engaging weekly brand storytelling videos.",
+        "Script, film, and publish engaging weekly brand storytelling posts.",
     });
 
-    expect(social.keep).toBe(true);
-    expect(photo.keep).toBe(true);
-    expect(creator.keep).toBe(true);
+    expect(social.keep).toBe(false);
+    expect(photo.keep).toBe(false);
+    expect(creator.keep).toBe(false);
+
+    const socialWithVideo = prefilterListing({
+      title: "Social Media Video Editor",
+      descriptionText:
+        "Edit daily Instagram Reels and TikTok clips using Premiere Pro and CapCut.",
+    });
+    expect(socialWithVideo.keep).toBe(true);
   });
 
   it("rejects Senior Kubernetes Platform Engineer and Enterprise Account Executive", () => {
@@ -98,17 +105,17 @@ describe("prefilterListing", () => {
     expect(sales.keep).toBe(false);
   });
 
-  it("keeps Creative Technologist mentioning ComfyUI and ElevenLabs even without video editor in title", () => {
+  it("keeps Video Editor mentioning ComfyUI and ElevenLabs even without AI in title", () => {
     const result = prefilterListing({
-      title: "Creative Technologist",
+      title: "Video Producer",
       descriptionText:
-        "Prototype generative visual pipelines with ComfyUI, custom LoRA nodes, and ElevenLabs voice synthesis for brand campaigns.",
+        "Prototype generative video pipelines with ComfyUI, custom LoRA nodes, and ElevenLabs voice synthesis for brand campaigns.",
     });
 
     expect(result.keep).toBe(true);
     expect(result.matchedSignals).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/creative technologist/i),
+        expect.stringMatching(/video producer/i),
         expect.stringMatching(/comfyui/i),
         expect.stringMatching(/elevenlabs/i),
       ]),
@@ -148,8 +155,8 @@ describe("prefilterListing", () => {
       "Black Forest Labs",
     ]) {
       const matched = prefilterListing({
-        title: "AI Creative Technologist",
-        descriptionText: `Build brand imagery pipelines with ${phrase}.`,
+        title: "AI Video Editor",
+        descriptionText: `Build brand video pipelines with ${phrase}.`,
       });
       expect(matched.keep).toBe(true);
       expect(matched.matchedSignals).toContain("flux");
@@ -171,6 +178,9 @@ describe("prefilterListing", () => {
       "Senior Product Designer",
       "UI/UX Designer",
       "Social CST Specialist",
+      "Growth Marketing Manager",
+      "Social Media Manager",
+      "Lead Photographer",
     ]) {
       const res = prefilterListing({ title, descriptionText: boilerplate });
       expect(res.keep).toBe(false);
@@ -185,9 +195,9 @@ describe("prefilterListing", () => {
 
     for (const creativeTitle of [
       "Video Strategist",
-      "Creator In Residence (Instagram)",
+      "YouTube Editor",
       "AI Video Creator",
-      "Growth Marketing Manager",
+      "Short-Form Video Editor",
     ]) {
       const res = prefilterListing({
         title: creativeTitle,

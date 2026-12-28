@@ -16,7 +16,11 @@ import {
   computeFingerprint,
 } from "./canonicalize";
 import { getConnector } from "./connectors";
-import { extractJobWithGemini } from "./extractor";
+import {
+  DEFAULT_EXTRACTION_BATCH_SIZE,
+  extractJobWithGemini,
+  extractJobsBatchWithGemini,
+} from "./extractor";
 import { prefilterListing } from "./prefilter";
 import { computeFreshnessScore, computeRankScore } from "./ranker";
 import type {
@@ -34,7 +38,7 @@ import type {
 } from "./types";
 
 export const DEFAULT_GEMINI_CONCURRENCY = 4;
-export const DEFAULT_MAX_JOB_AGE_DAYS = 14;
+export const DEFAULT_MAX_JOB_AGE_DAYS = 30;
 export const DEDUPE_WINDOW_DAYS = 45;
 export const CIRCUIT_BREAKER_THRESHOLD = 10;
 
@@ -114,6 +118,10 @@ export interface IngestionRunFinalizeData {
 export interface IngestionStore {
   listActiveSources(limit?: number): Promise<RunnerSourceRecord[]>;
   recordSourceSuccess(sourceId: string, fetchedAt: Date): Promise<void>;
+  updateSourceConfig?(
+    sourceId: string,
+    config: Record<string, unknown>,
+  ): Promise<void>;
   recordSourceFailure(
     sourceId: string,
     errorMessage: string,
@@ -158,11 +166,13 @@ export interface RunIngestionPipelineOptions {
   trigger: IngestionTrigger;
   sourceLimit?: number;
   concurrency?: number;
+  batchSize?: number;
   minExtractionIntervalMs?: number;
   maxJobAgeDays?: number | null;
   db?: Database;
   store?: IngestionStore;
   extractJob?: (listing: RawJobListing) => Promise<ExtractedJobData>;
+  extractJobsBatch?: (listings: RawJobListing[]) => Promise<ExtractedJobData[]>;
   getConnectorFn?: (type: ConnectorType) => SourceConnector;
   now?: Date;
 }
@@ -170,12 +180,15 @@ export interface RunIngestionPipelineOptions {
 const DEFAULT_GEMINI_RPM_LIMIT = 14;
 
 export function resolveGeminiMinIntervalMs(
-  options: Pick<RunIngestionPipelineOptions, "minExtractionIntervalMs" | "extractJob">,
+  options: Pick<
+    RunIngestionPipelineOptions,
+    "minExtractionIntervalMs" | "extractJob" | "extractJobsBatch"
+  >,
 ): number {
   if (options.minExtractionIntervalMs !== undefined) {
     return Math.max(0, options.minExtractionIntervalMs);
   }
-  if (options.extractJob) {
+  if (options.extractJob || options.extractJobsBatch) {
     return 0;
   }
   const rawRpm = process.env.GEMINI_RPM_LIMIT;
@@ -329,6 +342,13 @@ export function createDrizzleIngestionStore(
           lastError: null,
           consecutiveFailures: 0,
         })
+        .where(eq(sources.id, sourceId));
+    },
+
+    async updateSourceConfig(sourceId: string, config: Record<string, unknown>) {
+      await db
+        .update(sources)
+        .set({ config })
         .where(eq(sources.id, sourceId));
     },
 
@@ -859,9 +879,119 @@ interface CandidateForExtraction {
   existingByUrl: StoredJobRecord | null;
 }
 
+const MS_PER_HOUR = 60 * 60 * 1000;
+
+function getUtcMonthKey(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function getMissingApiKeyEnv(connectorType: ConnectorType): string | null {
+  if (connectorType === "serpapi" && !process.env.SERPAPI_API_KEY?.trim()) {
+    return "SERPAPI_API_KEY";
+  }
+  if (connectorType === "jsearch" && !process.env.RAPIDAPI_KEY?.trim()) {
+    return "RAPIDAPI_KEY";
+  }
+  return null;
+}
+
+function isSourceOnCooldown(source: RunnerSourceRecord, now: Date): boolean {
+  const intervalHours = source.config.minFetchIntervalHours;
+  if (
+    typeof intervalHours !== "number" ||
+    !Number.isFinite(intervalHours) ||
+    intervalHours <= 0 ||
+    !source.lastFetchedAt
+  ) {
+    return false;
+  }
+  return now.getTime() - source.lastFetchedAt.getTime() < intervalHours * MS_PER_HOUR;
+}
+
+function getMonthlyQuotaUsed(
+  config: Record<string, unknown>,
+  monthKey: string,
+): number {
+  if (
+    config.quotaMonth === monthKey &&
+    typeof config.quotaUsed === "number" &&
+    Number.isFinite(config.quotaUsed) &&
+    config.quotaUsed >= 0
+  ) {
+    return config.quotaUsed;
+  }
+  return 0;
+}
+
+function isDailyQuotaError(message: string): boolean {
+  return /GenerateRequestsPerDay|requests?\s+per\s+day\s+limit/i.test(message);
+}
+
+async function checkAndReserveMonthlyQuota(
+  source: RunnerSourceRecord,
+  allSources: RunnerSourceRecord[],
+  store: IngestionStore,
+  now: Date,
+): Promise<boolean> {
+  const monthlyLimit =
+    typeof source.config.monthlyQuotaLimit === "number" &&
+    Number.isFinite(source.config.monthlyQuotaLimit) &&
+    source.config.monthlyQuotaLimit >= 0
+      ? source.config.monthlyQuotaLimit
+      : null;
+
+  const quotaGroup =
+    typeof source.config.quotaGroup === "string" &&
+    source.config.quotaGroup.trim().length > 0
+      ? source.config.quotaGroup.trim()
+      : null;
+
+  const groupLimit =
+    quotaGroup &&
+    typeof source.config.quotaGroupLimit === "number" &&
+    Number.isFinite(source.config.quotaGroupLimit) &&
+    source.config.quotaGroupLimit >= 0
+      ? source.config.quotaGroupLimit
+      : null;
+
+  if (monthlyLimit === null && groupLimit === null) {
+    return true;
+  }
+
+  const monthKey = getUtcMonthKey(now);
+  const sourceUsed = getMonthlyQuotaUsed(source.config, monthKey);
+  if (monthlyLimit !== null && sourceUsed >= monthlyLimit) {
+    return false;
+  }
+
+  if (quotaGroup && groupLimit !== null) {
+    const groupUsed = allSources.reduce((sum, s) => {
+      if (s.config.quotaGroup === quotaGroup) {
+        return sum + getMonthlyQuotaUsed(s.config, monthKey);
+      }
+      return sum;
+    }, 0);
+    if (groupUsed >= groupLimit) {
+      return false;
+    }
+  }
+
+  const nextConfig: Record<string, unknown> = {
+    ...source.config,
+    quotaMonth: monthKey,
+    quotaUsed: sourceUsed + 1,
+  };
+  source.config = nextConfig;
+  await store.updateSourceConfig?.(source.id, nextConfig);
+  return true;
+}
+
 /**
  * Executes the full ingestion pipeline across active sources with hash short-circuiting,
- * Stage 1 pre-filtering, bounded-concurrency Gemini extraction, cross-source deduplication,
+ * Stage 1 pre-filtering, quota/cooldown guards, batched Gemini extraction, strict
+ * remote video filtering for newly ingested jobs, cross-source deduplication,
  * circuit-breaking on failing sources, score refreshes, and audit logging in `ingestion_runs`.
  */
 export async function runIngestionPipeline(
@@ -877,12 +1007,21 @@ export async function runIngestionPipeline(
       ? maxAgeDays * MS_PER_DAY
       : null;
   const concurrency = options.concurrency ?? DEFAULT_GEMINI_CONCURRENCY;
+  const batchSize = Math.max(
+    1,
+    Math.trunc(options.batchSize ?? DEFAULT_EXTRACTION_BATCH_SIZE),
+  );
   const paceExtraction = createExtractionPacer(
     resolveGeminiMinIntervalMs(options),
   );
   const store =
     options.store ?? createDrizzleIngestionStore(options.db ?? getDb());
+  const useSingleJobExtractor = Boolean(
+    options.extractJob && !options.extractJobsBatch,
+  );
   const extractJob = options.extractJob ?? extractJobWithGemini;
+  const extractJobsBatch =
+    options.extractJobsBatch ?? extractJobsBatchWithGemini;
   const getConnectorFn = options.getConnectorFn ?? getConnector;
 
   const run = await store.createIngestionRun(options.trigger, now);
@@ -895,12 +1034,30 @@ export async function runIngestionPipeline(
   let newInserted = 0;
   let updated = 0;
   let expiredMarked = 0;
+  let dailyQuotaExhausted = false;
   const errors: IngestionRunError[] = [];
 
   try {
     const activeSources = await store.listActiveSources(options.sourceLimit);
 
     for (const source of activeSources) {
+      if (getMissingApiKeyEnv(source.connectorType)) {
+        continue;
+      }
+      if (isSourceOnCooldown(source, now)) {
+        continue;
+      }
+
+      const quotaAllowed = await checkAndReserveMonthlyQuota(
+        source,
+        activeSources,
+        store,
+        now,
+      );
+      if (!quotaAllowed) {
+        continue;
+      }
+
       sourcesChecked += 1;
 
       try {
@@ -989,21 +1146,61 @@ export async function runIngestionPipeline(
           });
         }
 
-        const extractionOutcomes = await mapWithConcurrency(
-          candidates,
-          concurrency,
-          async (candidate) => {
+        let extractionOutcomes: Array<{
+          candidate: CandidateForExtraction;
+          extracted: ExtractedJobData | null;
+          error: string | null;
+        }> = [];
+
+        if (dailyQuotaExhausted) {
+          extractionOutcomes = [];
+        } else if (useSingleJobExtractor) {
+          extractionOutcomes = await mapWithConcurrency(
+            candidates,
+            concurrency,
+            async (candidate) => {
+              try {
+                await paceExtraction();
+                const extracted = await extractJob(candidate.listing);
+                return { candidate, extracted, error: null as string | null };
+              } catch (error) {
+                const message =
+                  error instanceof Error ? error.message : String(error);
+                if (isDailyQuotaError(message)) {
+                  dailyQuotaExhausted = true;
+                }
+                return { candidate, extracted: null, error: message };
+              }
+            },
+          );
+        } else {
+          for (let i = 0; i < candidates.length; i += batchSize) {
+            if (dailyQuotaExhausted) {
+              break;
+            }
+            const chunk = candidates.slice(i, i + batchSize);
             try {
               await paceExtraction();
-              const extracted = await extractJob(candidate.listing);
-              return { candidate, extracted, error: null as string | null };
+              const batchResults = await extractJobsBatch(
+                chunk.map((item) => item.listing),
+              );
+              for (let j = 0; j < chunk.length; j += 1) {
+                extractionOutcomes.push({
+                  candidate: chunk[j],
+                  extracted: batchResults[j] ?? null,
+                  error: batchResults[j] ? null : "Missing batch extraction result",
+                });
+              }
             } catch (error) {
               const message =
                 error instanceof Error ? error.message : String(error);
-              return { candidate, extracted: null, error: message };
+              if (isDailyQuotaError(message)) {
+                dailyQuotaExhausted = true;
+              }
+              errors.push({ sourceId: source.id, message });
             }
-          },
-        );
+          }
+        }
 
         for (const item of extractionOutcomes) {
           if (item.error || !item.extracted) {
@@ -1030,6 +1227,15 @@ export async function runIngestionPipeline(
                 errors.push({ sourceId: source.id, message });
               }
             }
+            continue;
+          }
+
+          const isStrictRemoteVideo =
+            (item.extracted.roleCategory === "ai_video_editor" ||
+              item.extracted.roleCategory === "video_editor") &&
+            item.extracted.workMode === "remote";
+
+          if (!isStrictRemoteVideo) {
             continue;
           }
 

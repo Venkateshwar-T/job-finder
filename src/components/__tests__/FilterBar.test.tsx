@@ -55,8 +55,11 @@ describe("FilterBar", () => {
     expect(indiaHtml).toContain("Global Remote");
     expect(indiaHtml).toContain('aria-pressed="true"');
     expect(indiaHtml).toMatch(/All Roles<\/span><span[^>]*>3<\/span>/);
-    expect(indiaHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>1<\/span>/);
-    expect(indiaHtml).toMatch(/Video &amp; Reels<\/span><span[^>]*>2<\/span>/);
+    expect(indiaHtml).toMatch(/AI Video<\/span><span[^>]*>1<\/span>/);
+    expect(indiaHtml).toMatch(/Video Editing<\/span><span[^>]*>2<\/span>/);
+    expect(indiaHtml).not.toContain("Content Creators");
+    expect(indiaHtml).not.toContain("Social &amp; Marketing");
+    expect(indiaHtml).not.toContain("Photography");
     expect(indiaHtml).toContain("appearance-none");
     expect(indiaHtml).toContain("pr-8");
     expect(indiaHtml).toContain("right-2.5");
@@ -80,6 +83,7 @@ describe("FilterBar", () => {
       }),
     );
     expect(globalHtml).toMatch(/All Roles<\/span><span[^>]*>5<\/span>/);
-    expect(globalHtml).toMatch(/AI Video &amp; Gen<\/span><span[^>]*>3<\/span>/);
+    expect(globalHtml).toMatch(/AI Video<\/span><span[^>]*>3<\/span>/);
+    expect(globalHtml).toMatch(/Video Editing<\/span><span[^>]*>2<\/span>/);
   });
 });

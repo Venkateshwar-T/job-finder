@@ -24,7 +24,9 @@ export type ConnectorType =
   | "jobicy"
   | "himalayas"
   | "rss"
-  | "html_board";
+  | "html_board"
+  | "serpapi"
+  | "jsearch";
 
 export type WorkMode = "remote" | "hybrid" | "onsite" | "unknown";
 

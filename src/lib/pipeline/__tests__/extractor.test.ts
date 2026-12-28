@@ -2,8 +2,10 @@ import { Type, type Schema } from "@google/genai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RawJobListing } from "../types";
 import {
+  DEFAULT_GEMINI_MODEL,
   ExtractedJobSchema,
   extractJobWithGemini,
+  extractJobsBatchWithGemini,
   getGeminiModelName,
   type GeminiGenerateFn,
 } from "../extractor";
@@ -62,9 +64,10 @@ describe("getGeminiModelName", () => {
     }
   });
 
-  it("defaults to gemini-flash-3.5-lite when GEMINI_MODEL is unset", () => {
+  it("defaults to gemini-3.5-flash-lite when GEMINI_MODEL is unset", () => {
     delete process.env.GEMINI_MODEL;
-    expect(getGeminiModelName()).toBe("gemini-flash-3.5-lite");
+    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
+    expect(getGeminiModelName()).toBe("gemini-3.5-flash-lite");
   });
 
   it("respects GEMINI_MODEL environment override", () => {
@@ -480,6 +483,105 @@ describe("extractJobWithGemini", () => {
 
     await expect(
       extractJobWithGemini(makeListing(), { client, maxRetries: 2, retryDelayMs: 0 }),
+    ).rejects.toThrow(/non-retryable error/i);
+    expect(client).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("extractJobsBatchWithGemini", () => {
+  it("extracts multiple listings in a single call and maps out-of-order indices back to input order", async () => {
+    const first = makeListing({
+      title: "AI Video Editor",
+      companyName: "Studio Alpha",
+    });
+    const second = makeListing({
+      title: "YouTube Shorts Video Editor",
+      companyName: "Studio Beta",
+      locationRaw: "Remote (India)",
+    });
+
+    const client = vi.fn<GeminiGenerateFn>(async () => ({
+      text: JSON.stringify([
+        {
+          index: 1,
+          ...makeValidPayload({
+            companyName: "Studio Beta",
+            roleCategory: "video_editor",
+            locationRaw: "Remote (India)",
+            regionTags: ["India"],
+            aiTools: ["CapCut"],
+          }),
+        },
+        {
+          index: 0,
+          ...makeValidPayload({
+            companyName: "Studio Alpha",
+            roleCategory: "ai_video_editor",
+            aiTools: ["Runway"],
+            aiMentionSource: "title",
+          }),
+        },
+      ]),
+    }));
+
+    const results = await extractJobsBatchWithGemini([first, second], {
+      client,
+      retryDelayMs: 0,
+    });
+
+    expect(client).toHaveBeenCalledTimes(1);
+    expect(results).toHaveLength(2);
+    expect(results[0].companyName).toBe("Studio Alpha");
+    expect(results[0].roleCategory).toBe("ai_video_editor");
+    expect(results[1].companyName).toBe("Studio Beta");
+    expect(results[1].roleCategory).toBe("video_editor");
+    expect(results[1].regionTags).toContain("India");
+  });
+
+  it("falls back to single-item extraction when batch JSON or schema validation fails", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listings = [
+      makeListing({ title: "AI Video Editor 1", companyName: "One" }),
+      makeListing({ title: "Video Editor 2", companyName: "Two" }),
+    ];
+
+    let calls = 0;
+    const client = vi.fn<GeminiGenerateFn>(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { text: "[{ bad json" };
+      }
+      return {
+        text: JSON.stringify(
+          makeValidPayload({ companyName: calls === 2 ? "One" : "Two" }),
+        ),
+      };
+    });
+
+    const results = await extractJobsBatchWithGemini(listings, {
+      client,
+      retryDelayMs: 0,
+    });
+
+    expect(client).toHaveBeenCalledTimes(3);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(results.map((r) => r.companyName)).toEqual(["One", "Two"]);
+    warnSpy.mockRestore();
+  });
+
+  it("fails fast without single-item fallback on daily quota exhaustion", async () => {
+    const client = vi.fn<GeminiGenerateFn>(async () => {
+      throw new Error(
+        '{"error":{"code":429,"message":"Generate content requests per day limit exceeded on Free Tier."}}',
+      );
+    });
+
+    await expect(
+      extractJobsBatchWithGemini([makeListing(), makeListing({ title: "Second" })], {
+        client,
+        maxRetries: 2,
+        retryDelayMs: 0,
+      }),
     ).rejects.toThrow(/non-retryable error/i);
     expect(client).toHaveBeenCalledTimes(1);
   });

@@ -4,10 +4,12 @@ import { greenhouseConnector } from "./greenhouse";
 import { himalayasConnector } from "./himalayas";
 import { htmlBoardConnector } from "./html-board";
 import { jobicyConnector } from "./jobicy";
+import { jsearchConnector } from "./jsearch";
 import { leverConnector } from "./lever";
 import { remoteokConnector } from "./remoteok";
 import { remotiveConnector } from "./remotive";
 import { rssConnector } from "./rss";
+import { serpapiConnector } from "./serpapi";
 import { weworkremotelyConnector } from "./weworkremotely";
 
 const CONNECTOR_REGISTRY: Record<ConnectorType, SourceConnector> = {
@@ -21,6 +23,8 @@ const CONNECTOR_REGISTRY: Record<ConnectorType, SourceConnector> = {
   himalayas: himalayasConnector,
   rss: rssConnector,
   html_board: htmlBoardConnector,
+  serpapi: serpapiConnector,
+  jsearch: jsearchConnector,
 };
 
 export function getConnector(type: ConnectorType): SourceConnector {
@@ -37,9 +41,11 @@ export {
   himalayasConnector,
   htmlBoardConnector,
   jobicyConnector,
+  jsearchConnector,
   leverConnector,
   remoteokConnector,
   remotiveConnector,
   rssConnector,
+  serpapiConnector,
   weworkremotelyConnector,
 };

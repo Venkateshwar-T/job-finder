@@ -61,12 +61,7 @@ export function FilterBar({
 
   const visibleCategories: Array<{ key: RoleCategory | ""; label: string; count: number }> = [
     { key: "", label: "All Roles", count: activeRoleTotal },
-    ...ROLE_CATEGORY_ORDER.filter(
-      (cat) =>
-        cat !== "other_creative" ||
-        (activeRoleCounts[cat] ?? 0) > 0 ||
-        filters.category === cat,
-    ).map((cat) => ({
+    ...ROLE_CATEGORY_ORDER.map((cat) => ({
       key: cat,
       label: ROLE_CATEGORY_LABELS[cat],
       count: activeRoleCounts[cat] ?? 0,

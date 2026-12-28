@@ -23,8 +23,8 @@ export type PublicJobDetailData = Omit<PublicJobDetail, "postedAt" | "firstSeenA
 };
 
 export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
-  ai_video_editor: "AI Video & Gen",
-  video_editor: "Video & Reels",
+  ai_video_editor: "AI Video",
+  video_editor: "Video Editing",
   content_creator: "Content Creators",
   social_media_manager: "Social & Marketing",
   photographer: "Photography",
@@ -34,10 +34,6 @@ export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
 export const ROLE_CATEGORY_ORDER: RoleCategory[] = [
   "ai_video_editor",
   "video_editor",
-  "content_creator",
-  "social_media_manager",
-  "photographer",
-  "other_creative",
 ];
 
 export const WORK_MODE_LABELS: Record<WorkMode, string> = {

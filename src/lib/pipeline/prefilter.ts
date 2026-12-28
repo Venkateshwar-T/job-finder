@@ -8,25 +8,15 @@ interface SignalRule {
 const CREATIVE_ROLE_RULES: SignalRule[] = [
   { label: "video editor", pattern: /\b(?:ai\s+)?video\s+edit(?:or|ing)\b/i },
   { label: "ai video", pattern: /\b(?:ai|generative\s+ai|gen\s*ai)\s+video\b/i },
-  { label: "video producer", pattern: /\bvideo\s+(?:producer|production|creator|specialist)\b/i },
+  { label: "video producer", pattern: /\bvideo\s+(?:producer|production|creator|specialist|strategist|lead|director)\b/i },
   { label: "post-production", pattern: /\bpost[-\s]?production\b/i },
   { label: "premiere pro", pattern: /\bpremiere(?:\s+pro)?\b/i },
   { label: "after effects", pattern: /\bafter\s+effects\b/i },
   { label: "davinci resolve", pattern: /\bdavinci\s+resolve\b/i },
   { label: "final cut", pattern: /\bfinal\s+cut(?:\s+pro)?\b/i },
-  { label: "short-form video", pattern: /\b(?:reels|youtube\s+shorts|tiktok\s+editor|youtube\s+editor|short[-\s]?form\s+(?:video|content|editor))\b/i },
-  { label: "social media manager", pattern: /\bsocial\s+media\s+(?:manager|strategist|coordinator|specialist|lead|director|producer|creator|executive|handler)\b/i },
-  { label: "marketing manager", pattern: /\b(?:digital|social|content|brand|growth|performance|influencer|creative)\s+marketing\s+(?:manager|lead|strategist|specialist|director|executive)\b/i },
-  { label: "content creator", pattern: /\b(?:content|ugc|digital|video)\s+(?:creator|creation|generator|generation)\b/i },
-  { label: "ugc strategist", pattern: /\bugc\s+(?:strategist|specialist|editor|producer)\b/i },
-  { label: "photographer", pattern: /\b(?:photographer|photo\s+editor|photo\s+retoucher|retoucher|photography)\b/i },
-  { label: "creative producer", pattern: /\bcreative\s+(?:producer|director|strategist)\b/i },
-  { label: "creator in residence", pattern: /\bcreator\s+in\s+residence\b/i },
-  { label: "video strategist", pattern: /\bvideo\s+strategist\b/i },
+  { label: "short-form video", pattern: /\b(?:reels|youtube\s+shorts|tiktok\s+editor|youtube\s+editor|short[-\s]?form\s+(?:video|editor)|ugc\s+video\s+editor|video\s+ad\s+editor)\b/i },
   { label: "motion designer", pattern: /\bmotion\s+(?:designer|graphics|artist)\b/i },
-  { label: "creative technologist", pattern: /\bcreative\s+technologist\b/i },
   { label: "videographer", pattern: /\b(?:videographer|cinematographer|filmmaker|colorist)\b/i },
-  { label: "animator", pattern: /\b(?:2d|3d|character)?\s*animator\b/i },
 ];
 
 const AI_CREATIVE_TOOL_RULES: SignalRule[] = [
@@ -88,6 +78,10 @@ const HARD_EXCLUDE_RULES: SignalRule[] = [
   { label: "medical/nursing", pattern: /\b(?:registered\s+nurse|nurse\s+practitioner|nursing|physician|pharmacist)\b/i },
   { label: "accounting", pattern: /\b(?:accountant|bookkeeper|certified\s+public\s+accountant|\bcpa\b|tax\s+manager)\b/i },
   { label: "warehouse/logistics", pattern: /\b(?:warehouse\s+(?:associate|worker|manager)|forklift|cdl\s+driver|truck\s+driver|freight\s+broker)\b/i },
+  { label: "podcast/audio-only", pattern: /\b(?:podcast\s+(?:audio\s+)?editor|audio\s+editor|sound\s+designer|audio\s+engineer|voice\s+actor)\b/i },
+  { label: "social media manager", pattern: /\bsocial\s+media\s+(?:manager|strategist|coordinator|specialist|lead|director|executive|handler)\b/i },
+  { label: "photographer/retoucher", pattern: /\b(?:photographer|photo\s+editor|photo\s+retoucher|retoucher|photography)\b/i },
+  { label: "marketing manager", pattern: /\b(?:digital|social|content|brand|growth|performance|influencer|email|lifecycle|product)\s+marketing\s+(?:manager|lead|strategist|specialist|director|executive)\b/i },
 ];
 
 const BLOCK_TAGS =

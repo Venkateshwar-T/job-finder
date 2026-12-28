@@ -10,8 +10,10 @@ import type { ExtractedJobData, RawJobListing } from "./types";
 
 export { normalizeAiToolName } from "./ai-tools";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-flash-3.5-lite";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const MAX_DESCRIPTION_CHARS = 8_000;
+export const BATCH_MAX_DESCRIPTION_CHARS = 4_500;
+export const DEFAULT_EXTRACTION_BATCH_SIZE = 6;
 export const DEFAULT_MAX_RETRIES = 2;
 export const DEFAULT_RETRY_DELAY_MS = 500;
 
@@ -186,31 +188,45 @@ const GEMINI_JOB_RESPONSE_SCHEMA: Schema = {
   ],
 };
 
-const SYSTEM_INSTRUCTION = `You extract structured job metadata for a focused job discovery board serving AI Video Editors, Video Editors, Content Creators, Social Media & Marketing Managers, and Photographers.
+const GEMINI_BATCH_JOB_RESPONSE_SCHEMA: Schema = {
+  type: Type.ARRAY,
+  items: {
+    type: Type.OBJECT,
+    properties: {
+      index: {
+        type: Type.INTEGER,
+        description: "Exact 0-based listing index matching the input prompt.",
+      },
+      ...GEMINI_JOB_RESPONSE_SCHEMA.properties,
+    },
+    required: ["index", ...(GEMINI_JOB_RESPONSE_SCHEMA.required ?? [])],
+  },
+};
+
+const ExtractedJobBatchItemSchema = ExtractedJobSchema.extend({
+  index: z.number().int().nonnegative(),
+});
+
+const SYSTEM_INSTRUCTION = `You extract structured job metadata for a focused remote job discovery board serving AI Video Editors and Video Editors.
 
 Follow these strict classification rules:
-1. isRelevantCreativeRole: Set true ONLY if the job directly involves one or more of these connected areas:
-   - AI video editing or AI video/image content generation (Runway, Kling, Sora, HeyGen, Veo, Pika, ComfyUI, Midjourney, Flux, CapCut, etc.)
-   - Video editing, reel/shorts creation (Instagram Reels, YouTube Shorts, TikTok), video production, videography, or motion graphics for video/ads
-   - Content creation, UGC creation, or visual content generation
-   - Social media management, social page handling, influencer/creator marketing, digital/growth/performance/brand marketing focused on content, reels, or campaigns
-   - Photography, photo editing, or visual retouching
-   Set FALSE for unrelated roles: UI/UX or software Product Designers, Design Systems engineers, software/ML/platform engineers, sales reps (Account Executive, SDR), customer support/escalations, recruiting, finance, legal, or general operations—even if they work at an AI creative startup.
+1. isRelevantCreativeRole: Set true ONLY if the job directly centers on hands-on video editing or AI video generation:
+   - AI video editing or AI video generation workflows (Runway, Kling, Sora, HeyGen, Veo, Pika, ComfyUI, Luma Dream Machine, Flux, Opus Clip, CapCut, etc.)
+   - Video editing, reel/shorts editing (Instagram Reels, YouTube Shorts, TikTok, YouTube), video ad editing, video post-production, color grading, or hands-on video production/videography
+   Set FALSE for everything else: standalone social media managers (unless video editing is the primary role), standalone photographers/photo retouchers, marketing/growth/brand managers, copywriters, podcast/audio-only editors, UI/UX or software Product Designers, Design Systems engineers, software/ML/platform engineers, sales reps (Account Executive, SDR), customer support/escalations, recruiting, finance, legal, or general operations—even if they work at an AI creative startup.
 2. roleCategory:
    - "ai_video_editor" for AI video editors, AI video generation specialists, or video/reel editors heavily using generative AI video tools.
-   - "video_editor" for video editors, reels/shorts editors, videographers, video producers, or motion video editors.
-   - "content_creator" for content creators, UGC creators, or hands-on content generation roles.
-   - "social_media_manager" for social media managers, social page handlers, community/influencer marketing, or digital/brand/growth/performance marketing managers.
-   - "photographer" for photographers, photo editors, and retouchers.
-   - "other_creative" ONLY if it spans multiple of the above without fitting one cleanly (avoid using this for generic UI/product design).
+   - "video_editor" for video editors, reels/shorts/YouTube/TikTok editors, video ad editors, videographers, colorists, or hands-on video producers.
+   - Use "content_creator", "social_media_manager", "photographer", or "other_creative" only when accurately describing a non-video role (with isRelevantCreativeRole set to false).
 3. aiMentionSource:
    - "title" if AI or generative AI creative tools are explicitly referenced in the job title.
    - "description_only" if the title does not mention AI, but the description or tags mention generative AI tools/workflows (e.g. Runway, HeyGen, ComfyUI, Midjourney, Kling, Sora, ElevenLabs, Veo, Flux).
    - "none" if no AI tools or AI workflows are mentioned anywhere.
 4. aiTools: Extract specific named AI & creative tools mentioned in the job (e.g. Runway, ComfyUI, Midjourney, HeyGen, ElevenLabs, Kling, Sora, Veo, Flux, Pika, Synthesia, Descript, Adobe Firefly, CapCut, Luma Dream Machine, Opus Clip, Premiere Pro, After Effects, DaVinci Resolve). Do not invent tools not mentioned.
 5. regionTags: Concise normalized tags such as "India", "US", "UK", "EU", "Canada", "APAC", "Global Remote", or city/country names when specified. Always include "India" if the role is based in India (e.g. Bengaluru, Bangalore, Mumbai, Delhi, NCR, Gurugram, Gurgaon, Noida, Hyderabad, Pune, Chennai, Kolkata) or explicitly accepts applicants in India / pays INR.
-6. relevanceScore: Integer from 0 to 100 leaning toward hands-on Video Editing & AI Video Generation (90-100 for AI Video Editors, Video Generation, and Video/Reel Editors; 75-89 for Content Creators, Social Media & Marketing Managers, and Photographers; 0-25 if irrelevant).
-7. summary: 1-2 concise, factual sentences summarizing the role and key tools/deliverables.`;
+6. relevanceScore: Integer from 0 to 100 (90-100 for AI Video Editors and AI Video Generation roles; 80-95 for Video/Reel/YouTube/Short-form Editors; 0-25 if irrelevant or not focused on video editing).
+7. summary: 1-2 concise, factual sentences summarizing the role and key tools/deliverables.
+When extracting a batch array, return exactly one object per input listing with its exact matching 0-based "index".`;
 
 const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const NON_TRANSIENT_HTTP_STATUSES = new Set([400, 401, 403, 404, 422]);
@@ -352,10 +368,13 @@ function normalizeExtractedData(
   };
 }
 
-function buildExtractionPrompt(listing: RawJobListing): string {
+function buildExtractionPrompt(
+  listing: RawJobListing,
+  maxDescriptionChars: number = MAX_DESCRIPTION_CHARS,
+): string {
   const truncatedDescription = truncateDescription(
     listing.descriptionText,
-    MAX_DESCRIPTION_CHARS,
+    maxDescriptionChars,
   );
 
   const metadataLines = [
@@ -374,6 +393,14 @@ function buildExtractionPrompt(listing: RawJobListing): string {
   ].filter(Boolean);
 
   return `${metadataLines.join("\n")}\n\nDescription:\n${truncatedDescription}`;
+}
+
+function buildBatchExtractionPrompt(listings: RawJobListing[]): string {
+  const blocks = listings.map(
+    (listing, index) =>
+      `=== LISTING INDEX ${index} ===\n${buildExtractionPrompt(listing, BATCH_MAX_DESCRIPTION_CHARS)}`,
+  );
+  return `Extract structured job metadata for each of the ${listings.length} job listings below. Return a JSON array with exactly ${listings.length} objects, each carrying its matching 0-based "index".\n\n${blocks.join("\n\n")}`;
 }
 
 function getErrorStatus(error: unknown): number | undefined {
@@ -609,4 +636,132 @@ export async function extractJobWithGemini(
   }
 
   return parseAndValidateGeminiResponse(response?.text, listing);
+}
+
+function parseAndValidateBatchGeminiResponse(
+  rawText: string | null | undefined,
+  listings: RawJobListing[],
+): ExtractedJobData[] {
+  if (!rawText || !rawText.trim()) {
+    throw new Error("Gemini returned an empty batch response.");
+  }
+
+  const jsonCandidate = stripOptionalCodeFence(rawText);
+
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(jsonCandidate);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Gemini returned malformed batch JSON: ${reason}`);
+  }
+
+  const validation = z.array(ExtractedJobBatchItemSchema).safeParse(decoded);
+  if (!validation.success) {
+    const issues = validation.error.issues
+      .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Gemini batch response failed schema validation: ${issues}`);
+  }
+
+  if (validation.data.length !== listings.length) {
+    throw new Error(
+      `Gemini batch response length mismatch: expected ${listings.length}, received ${validation.data.length}.`,
+    );
+  }
+
+  const mapped = new Array<ExtractedJobData | undefined>(listings.length);
+  for (const item of validation.data) {
+    if (item.index < 0 || item.index >= listings.length) {
+      throw new Error(`Gemini batch response contained out-of-range index ${item.index}.`);
+    }
+    if (mapped[item.index] !== undefined) {
+      throw new Error(`Gemini batch response contained duplicate index ${item.index}.`);
+    }
+    const { index, ...jobData } = item;
+    mapped[index] = normalizeExtractedData(jobData, listings[index]);
+  }
+
+  const complete: ExtractedJobData[] = [];
+  for (let i = 0; i < listings.length; i += 1) {
+    const entry = mapped[i];
+    if (!entry) {
+      throw new Error(`Gemini batch response missing index ${i}.`);
+    }
+    complete.push(entry);
+  }
+  return complete;
+}
+
+/**
+ * Extracts structured metadata for multiple listings in one Gemini API call,
+ * mapping results back to input order via `index`. Automatically falls back
+ * to single-item extraction if the batch response JSON or schema is invalid,
+ * while rethrowing transport/quota errors (e.g., daily RPD exhaustion).
+ */
+export async function extractJobsBatchWithGemini(
+  listings: RawJobListing[],
+  deps?: ExtractJobDeps,
+): Promise<ExtractedJobData[]> {
+  if (listings.length === 0) {
+    return [];
+  }
+  if (listings.length === 1) {
+    return [await extractJobWithGemini(listings[0], deps)];
+  }
+
+  const client = deps?.client ?? createDefaultGeminiClient(deps?.apiKey);
+  const maxRetries = Math.max(0, deps?.maxRetries ?? DEFAULT_MAX_RETRIES);
+  const maxAttempts = maxRetries + 1;
+  const model = getGeminiModelName();
+  const contents = buildBatchExtractionPrompt(listings);
+  const config: GenerateContentConfig = {
+    systemInstruction: SYSTEM_INSTRUCTION,
+    temperature: 0.1,
+    responseMimeType: "application/json",
+    responseSchema: GEMINI_BATCH_JOB_RESPONSE_SCHEMA,
+  };
+
+  let response: { text?: string | null } | undefined;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      response = await client({ model, contents, config });
+      break;
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      const transient = isTransientError(error);
+
+      if (!transient) {
+        throw new Error(
+          `Gemini batch extraction failed (${listings.length} jobs) with non-retryable error: ${errorMessage}`,
+        );
+      }
+
+      if (attempt >= maxRetries) {
+        throw new Error(
+          `Gemini batch extraction failed after ${maxAttempts} attempts (${listings.length} jobs): ${errorMessage}`,
+        );
+      }
+
+      const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs, error);
+      await sleep(delayMs);
+    }
+  }
+
+  try {
+    return parseAndValidateBatchGeminiResponse(response?.text, listings);
+  } catch (parseError) {
+    const reason =
+      parseError instanceof Error ? parseError.message : String(parseError);
+    console.warn(
+      `[extractor] Batch parse/validation failed (${reason}); falling back to single-item extraction for ${listings.length} listings.`,
+    );
+    const results: ExtractedJobData[] = [];
+    for (const listing of listings) {
+      results.push(await extractJobWithGemini(listing, deps));
+    }
+    return results;
+  }
 }

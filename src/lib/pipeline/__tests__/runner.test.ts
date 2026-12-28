@@ -74,6 +74,12 @@ function createInMemoryStore(seed: {
       source.consecutiveFailures = 0;
     },
 
+    async updateSourceConfig(sourceId: string, config: Record<string, unknown>) {
+      const source = sources.find((s) => s.id === sourceId);
+      if (!source) return;
+      source.config = { ...config };
+    },
+
     async recordSourceFailure(
       sourceId: string,
       errorMessage: string,
@@ -1171,10 +1177,10 @@ describe("runIngestionPipeline", () => {
     expect(jobs.some((j) => j.canonicalUrl.endsWith("/succeeds"))).toBe(true);
   });
 
-  it("enforces the default 14-day freshness window by skipping older listings before extraction and expiring stale active jobs", async () => {
-    const now = new Date("2026-12-07T12:00:00Z");
-    const staleDate = new Date(now.getTime() - 16 * 24 * 60 * 60 * 1000);
-    const recentDate = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+  it("enforces the default 30-day freshness window by skipping older listings before extraction and expiring stale active jobs", async () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    const staleDate = new Date(now.getTime() - 32 * 24 * 60 * 60 * 1000);
+    const recentDate = new Date(now.getTime() - 18 * 24 * 60 * 60 * 1000);
 
     const { store, jobs } = createInMemoryStore({
       sources: [makeSource({ id: "src-gh", connectorType: "greenhouse" })],
@@ -1251,6 +1257,184 @@ describe("runIngestionPipeline", () => {
     expect(summary.newInserted).toBe(1);
     expect(summary.expiredMarked).toBe(1);
     expect(jobs.find((j) => j.id === "job-expired-by-age")?.isActive).toBe(false);
+  });
+
+  it("skips serpapi/jsearch cleanly when API keys are missing and enforces cooldown + shared monthly quotaGroup caps", async () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    vi.stubEnv("SERPAPI_API_KEY", "");
+    vi.stubEnv("RAPIDAPI_KEY", "rapid-present");
+
+    const { store, sources } = createInMemoryStore({
+      sources: [
+        makeSource({
+          id: "src-serp-no-key",
+          connectorType: "serpapi",
+          config: { query: "video editor" },
+          lastFetchedAt: null,
+        }),
+        makeSource({
+          id: "src-jsearch-cooldown",
+          connectorType: "jsearch",
+          config: {
+            query: "video editor",
+            minFetchIntervalHours: 24,
+            quotaGroup: "jsearch",
+            quotaGroupLimit: 2,
+          },
+          lastFetchedAt: new Date(now.getTime() - 12 * 60 * 60 * 1000),
+        }),
+        makeSource({
+          id: "src-jsearch-allowed",
+          connectorType: "jsearch",
+          config: {
+            query: "AI video editor",
+            minFetchIntervalHours: 24,
+            quotaGroup: "jsearch",
+            quotaGroupLimit: 2,
+            quotaMonth: "2026-12",
+            quotaUsed: 1,
+          },
+          lastFetchedAt: null,
+        }),
+        makeSource({
+          id: "src-jsearch-blocked-by-group",
+          connectorType: "jsearch",
+          config: {
+            query: "reels editor",
+            minFetchIntervalHours: 24,
+            quotaGroup: "jsearch",
+            quotaGroupLimit: 2,
+          },
+          lastFetchedAt: new Date(now.getTime() - 25 * 60 * 60 * 1000),
+        }),
+      ],
+    });
+
+    const fetchedIds: string[] = [];
+    const summary = await runIngestionPipeline({
+      trigger: "cli",
+      store,
+      extractJob: async () => makeExtracted(),
+      getConnectorFn: (type) => ({
+        type,
+        async fetchListings(src) {
+          fetchedIds.push(src.id);
+          return [];
+        },
+      }),
+      now,
+    });
+
+    expect(fetchedIds).toEqual(["src-jsearch-allowed"]);
+    expect(summary.sourcesChecked).toBe(1);
+    expect(summary.errors).toEqual([]);
+    const allowed = sources.find((s) => s.id === "src-jsearch-allowed");
+    expect(allowed?.config.quotaMonth).toBe("2026-12");
+    expect(allowed?.config.quotaUsed).toBe(2);
+  });
+
+  it("applies strict remote video gate only to newly extracted jobs while keeping existing non-video active jobs intact", async () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    const { store, jobs } = createInMemoryStore({
+      sources: [makeSource({ id: "src-gh", connectorType: "greenhouse" })],
+      jobs: [
+        {
+          id: "job-legacy-demo",
+          canonicalUrl: "https://example.com/legacy-social-job",
+          fingerprint: "fp-legacy-demo",
+          contentHash: "hash-legacy-demo",
+          sourceId: "src-gh",
+          sourcePriority: 1,
+          title: "Social Media Manager",
+          companyName: "Legacy Demo Co",
+          companyWebsite: null,
+          companyLogoUrl: null,
+          locationRaw: "Remote",
+          workMode: "remote",
+          regionTags: ["Global Remote"],
+          employmentType: "full_time",
+          roleCategory: "social_media_manager",
+          aiTools: [],
+          aiMentionSource: "none",
+          experienceLevel: "mid",
+          salaryMin: null,
+          salaryMax: null,
+          salaryCurrency: null,
+          salaryPeriod: null,
+          requirements: [],
+          summary: "Existing client demo listing.",
+          descriptionText: "Manage social channels.",
+          relevanceScore: 80,
+          freshnessScore: 80,
+          rankScore: 75,
+          postedAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000),
+          firstSeenAt: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000),
+          lastSeenAt: now,
+          isActive: true,
+        },
+      ],
+    });
+
+    const summary = await runIngestionPipeline({
+      trigger: "cli",
+      store,
+      extractJobsBatch: async (listings) =>
+        listings.map((listing) => {
+          if (listing.title.includes("Onsite")) {
+            return makeExtracted({
+              companyName: listing.companyName,
+              roleCategory: "video_editor",
+              workMode: "onsite",
+            });
+          }
+          if (listing.title.includes("Social")) {
+            return makeExtracted({
+              companyName: listing.companyName,
+              roleCategory: "social_media_manager",
+              workMode: "remote",
+            });
+          }
+          return makeExtracted({
+            companyName: listing.companyName,
+            roleCategory: "ai_video_editor",
+            workMode: "remote",
+          });
+        }),
+      getConnectorFn: () => ({
+        type: "greenhouse",
+        fetchListings: async () => [
+          {
+            title: "Onsite Video Editor",
+            companyName: "Studio A",
+            applyUrl: "https://boards.greenhouse.io/a/jobs/1",
+            descriptionText: "Edit video in office with Premiere Pro.",
+            postedAt: now,
+          },
+          {
+            title: "Social Video Editor",
+            companyName: "Studio B",
+            applyUrl: "https://boards.greenhouse.io/b/jobs/2",
+            descriptionText: "Edit Reels remotely with CapCut.",
+            postedAt: now,
+          },
+          {
+            title: "Remote AI Video Editor",
+            companyName: "Studio C",
+            applyUrl: "https://boards.greenhouse.io/c/jobs/3",
+            descriptionText: "Edit AI video remotely with Runway Gen-3.",
+            postedAt: now,
+          },
+        ],
+      }),
+      now,
+    });
+
+    expect(summary.llmExtracted).toBe(3);
+    expect(summary.newInserted).toBe(1);
+    expect(jobs.find((j) => j.id === "job-legacy-demo")?.isActive).toBe(true);
+    expect(jobs.some((j) => j.canonicalUrl.endsWith("/c/jobs/3"))).toBe(true);
+    expect(jobs.some((j) => j.canonicalUrl.endsWith("/a/jobs/1"))).toBe(false);
+    expect(jobs.some((j) => j.canonicalUrl.endsWith("/b/jobs/2"))).toBe(false);
   });
 });
 
@@ -1349,12 +1533,13 @@ describe("sources-seed", () => {
         "ashby",
         "greenhouse",
         "himalayas",
+        "jsearch",
         "lever",
         "remoteok",
         "weworkremotely",
-        "remotive",
         "jobicy",
         "rss",
+        "serpapi",
       ]),
     );
 

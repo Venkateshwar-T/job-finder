@@ -19,6 +19,8 @@ const SeedSourceSchema = z.object({
     "himalayas",
     "rss",
     "html_board",
+    "serpapi",
+    "jsearch",
   ]),
   priorityTier: z.number().int().min(1).max(3),
   config: z.record(z.string(), z.unknown()),
@@ -63,18 +65,30 @@ export async function seedSources(
 
   for (const entry of items) {
     const existing = await db
-      .select({ id: sources.id })
+      .select({ id: sources.id, config: sources.config })
       .from(sources)
       .where(eq(sources.name, entry.name))
       .limit(1);
 
     if (existing[0]) {
+      const prevConfig =
+        existing[0].config && typeof existing[0].config === "object"
+          ? existing[0].config
+          : {};
+      const mergedConfig: Record<string, unknown> = { ...entry.config };
+      if (typeof prevConfig.quotaMonth === "string") {
+        mergedConfig.quotaMonth = prevConfig.quotaMonth;
+      }
+      if (typeof prevConfig.quotaUsed === "number") {
+        mergedConfig.quotaUsed = prevConfig.quotaUsed;
+      }
+
       await db
         .update(sources)
         .set({
           connectorType: entry.connectorType as ConnectorType,
           priorityTier: entry.priorityTier,
-          config: entry.config,
+          config: mergedConfig,
         })
         .where(eq(sources.id, existing[0].id));
       updated += 1;
