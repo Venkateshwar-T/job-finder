@@ -208,6 +208,8 @@ function parseJobsQuery(
   return { ok: true, params };
 }
 
+const JOBS_CACHE_CONTROL = "public, s-maxage=60, stale-while-revalidate=300";
+
 export async function GET(request: NextRequest) {
   const parsed = parseJobsQuery(request.nextUrl.searchParams);
   if (!parsed.ok) {
@@ -216,13 +218,20 @@ export async function GET(request: NextRequest) {
 
   try {
     const page = await queryPublicJobs(parsed.params);
-    return jsonWithCors({
-      items: page.jobs.map(sanitizePublicJob),
-      nextCursor: page.nextCursor,
-      ...(typeof page.totalCount === "number"
-        ? { totalCount: page.totalCount }
-        : {}),
-    });
+    return jsonWithCors(
+      {
+        items: page.jobs.map(sanitizePublicJob),
+        nextCursor: page.nextCursor,
+        ...(typeof page.totalCount === "number"
+          ? { totalCount: page.totalCount }
+          : {}),
+      },
+      {
+        headers: {
+          "Cache-Control": JOBS_CACHE_CONTROL,
+        },
+      },
+    );
   } catch (error) {
     console.error("[api/v1/jobs] Failed to query public jobs:", error);
     return jsonWithCors({ error: "Failed to fetch jobs" }, { status: 500 });

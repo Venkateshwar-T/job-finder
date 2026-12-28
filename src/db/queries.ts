@@ -292,17 +292,142 @@ const JAPAN_LOCATION_PG_REGEX =
 
 const GLOBAL_REMOTE_PG_REGEX = "\\m(worldwide|anywhere|global)\\M";
 
+const SEARCH_OPERATOR_REGEX = /["']|(?:^|\s)OR(?:\s|$)|(?:^|\s)-\S/i;
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function buildPrefixTsQuery(query: string): string | null {
+  const tokens = query.match(/[a-zA-Z0-9]+/g);
+  if (!tokens || tokens.length === 0) {
+    return null;
+  }
+  return tokens
+    .slice(0, 8)
+    .map((token) => `${token.toLowerCase()}:*`)
+    .join(" & ");
+}
+
+interface SearchPlan {
+  raw: string;
+  hasOperators: boolean;
+  prefixTsQuery: string | null;
+  likePattern: string | null;
+  useFuzzy: boolean;
+}
+
+function buildSearchPlan(rawQuery?: string): SearchPlan | null {
+  const trimmed = rawQuery?.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const hasOperators = SEARCH_OPERATOR_REGEX.test(trimmed);
+  if (hasOperators) {
+    return {
+      raw: trimmed,
+      hasOperators: true,
+      prefixTsQuery: null,
+      likePattern: null,
+      useFuzzy: false,
+    };
+  }
+
+  return {
+    raw: trimmed,
+    hasOperators: false,
+    prefixTsQuery: buildPrefixTsQuery(trimmed),
+    likePattern: `%${escapeLikePattern(trimmed)}%`,
+    useFuzzy: trimmed.length >= 4,
+  };
+}
+
+function buildSearchCondition(plan: SearchPlan): SQL {
+  const ftsExact = sql`${jobs.searchVector} @@ websearch_to_tsquery('english', ${plan.raw})`;
+  if (plan.hasOperators) {
+    return ftsExact;
+  }
+
+  const branches: SQL[] = [ftsExact];
+
+  if (plan.prefixTsQuery) {
+    branches.push(
+      sql`${jobs.searchVector} @@ to_tsquery('english', ${plan.prefixTsQuery})`,
+    );
+  }
+
+  if (plan.likePattern) {
+    branches.push(
+      sql`${jobs.title} ilike ${plan.likePattern} escape '\\'`,
+      sql`${jobs.companyName} ilike ${plan.likePattern} escape '\\'`,
+      sql`coalesce(${jobs.locationRaw}, '') ilike ${plan.likePattern} escape '\\'`,
+      sql`array_to_string(${jobs.aiTools}, ' ') ilike ${plan.likePattern} escape '\\'`,
+    );
+  }
+
+  if (plan.useFuzzy) {
+    branches.push(
+      sql`word_similarity(${plan.raw}, ${jobs.title}) >= 0.48`,
+      sql`word_similarity(${plan.raw}, ${jobs.companyName}) >= 0.55`,
+      sql`word_similarity(${plan.raw}, array_to_string(${jobs.aiTools}, ' ')) >= 0.55`,
+    );
+  }
+
+  return or(...branches)!;
+}
+
+function buildSearchTierOrderBy(plan: SearchPlan): SQL[] {
+  if (plan.hasOperators) {
+    return [];
+  }
+
+  const whenPrefix = plan.prefixTsQuery
+    ? sql`when ${jobs.searchVector} @@ to_tsquery('english', ${plan.prefixTsQuery}) then 1`
+    : sql``;
+  const whenSubstring = plan.likePattern
+    ? sql`when ${jobs.title} ilike ${plan.likePattern} escape '\\'
+        or ${jobs.companyName} ilike ${plan.likePattern} escape '\\'
+        or coalesce(${jobs.locationRaw}, '') ilike ${plan.likePattern} escape '\\'
+        or array_to_string(${jobs.aiTools}, ' ') ilike ${plan.likePattern} escape '\\'
+      then 2`
+    : sql``;
+
+  const tierExpr = sql`case
+    when ${jobs.searchVector} @@ websearch_to_tsquery('english', ${plan.raw}) then 0
+    ${whenPrefix}
+    ${whenSubstring}
+    else 3
+  end asc`;
+
+  if (!plan.useFuzzy) {
+    return [tierExpr];
+  }
+
+  return [
+    tierExpr,
+    sql`case
+      when ${jobs.searchVector} @@ websearch_to_tsquery('english', ${plan.raw}) then 1.0
+      ${plan.prefixTsQuery ? sql`when ${jobs.searchVector} @@ to_tsquery('english', ${plan.prefixTsQuery}) then 1.0` : sql``}
+      ${plan.likePattern ? sql`when ${jobs.title} ilike ${plan.likePattern} escape '\\' or ${jobs.companyName} ilike ${plan.likePattern} escape '\\' or coalesce(${jobs.locationRaw}, '') ilike ${plan.likePattern} escape '\\' or array_to_string(${jobs.aiTools}, ' ') ilike ${plan.likePattern} escape '\\' then 1.0` : sql``}
+      else greatest(
+        word_similarity(${plan.raw}, ${jobs.title}),
+        word_similarity(${plan.raw}, ${jobs.companyName}),
+        word_similarity(${plan.raw}, array_to_string(${jobs.aiTools}, ' '))
+      )
+    end desc`,
+  ];
+}
+
 export function buildJobFilterConditions(
   params: PublicJobsQueryParams,
   now: Date = new Date(),
 ): SQL[] {
   const conditions: SQL[] = [eq(jobs.isActive, true)];
 
-  const searchQuery = params.q?.trim();
-  if (searchQuery) {
-    conditions.push(
-      sql`${jobs.searchVector} @@ websearch_to_tsquery('english', ${searchQuery})`,
-    );
+  const searchPlan = buildSearchPlan(params.q);
+  if (searchPlan) {
+    conditions.push(buildSearchCondition(searchPlan));
   }
 
   const categories = normalizeMultiValue(params.category) as RoleCategory[];
@@ -409,10 +534,17 @@ export function buildJobFilterConditions(
   return conditions;
 }
 
-export function buildJobOrderBy(sort: PublicJobSort = "fresh"): SQL[] {
+export function buildJobOrderBy(
+  sort: PublicJobSort = "fresh",
+  rawQuery?: string,
+): SQL[] {
+  const searchPlan = buildSearchPlan(rawQuery);
+  const searchOrder = searchPlan ? buildSearchTierOrderBy(searchPlan) : [];
+
   switch (sort) {
     case "salary":
       return [
+        ...searchOrder,
         sql`${jobs.salaryMax} desc nulls last`,
         sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
         desc(jobs.rankScore),
@@ -420,6 +552,7 @@ export function buildJobOrderBy(sort: PublicJobSort = "fresh"): SQL[] {
       ];
     case "relevant":
       return [
+        ...searchOrder,
         desc(jobs.rankScore),
         sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
         desc(jobs.id),
@@ -427,6 +560,7 @@ export function buildJobOrderBy(sort: PublicJobSort = "fresh"): SQL[] {
     case "fresh":
     default:
       return [
+        ...searchOrder,
         sql`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt}) desc`,
         desc(jobs.rankScore),
         desc(jobs.id),
@@ -442,7 +576,7 @@ export async function queryPublicJobs(
   const offset = decodeCursor(params.cursor);
   const conditions = buildJobFilterConditions(params);
   const whereClause = and(...conditions);
-  const orderByClauses = buildJobOrderBy(params.sort);
+  const orderByClauses = buildJobOrderBy(params.sort, params.q);
 
   const rowsPromise = db
     .select(PUBLIC_JOB_SUMMARY_COLUMNS)

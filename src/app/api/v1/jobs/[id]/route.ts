@@ -8,6 +8,9 @@ const UuidParamSchema = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
+const JOB_DETAIL_CACHE_CONTROL =
+  "public, s-maxage=120, stale-while-revalidate=600";
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> },
@@ -24,7 +27,11 @@ export async function GET(
       return jsonWithCors({ error: "Job not found" }, { status: 404 });
     }
 
-    return jsonWithCors(sanitizePublicJob(job));
+    return jsonWithCors(sanitizePublicJob(job), {
+      headers: {
+        "Cache-Control": JOB_DETAIL_CACHE_CONTROL,
+      },
+    });
   } catch (error) {
     console.error("[api/v1/jobs/[id]] Failed to fetch job detail:", error);
     return jsonWithCors({ error: "Failed to fetch job" }, { status: 500 });
