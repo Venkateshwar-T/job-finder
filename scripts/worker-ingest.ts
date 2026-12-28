@@ -1,8 +1,35 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { IngestionTrigger } from "@/db";
-import { runIngestionPipeline } from "@/lib/pipeline/runner";
+import {
+  runIngestionPipeline,
+  type IngestionSummary,
+} from "@/lib/pipeline/runner";
 import { loadEnvFiles } from "./load-env";
+
+const FATAL_AUTH_ERROR_PATTERN =
+  /API_KEY_INVALID|API key not valid|UNAUTHENTICATED|PERMISSION_DENIED|(?:serpapi|jsearch)[^.\n]{0,120}(?:401|403|invalid\s+api\s+key|unauthorized|forbidden)/i;
+
+export function getFatalIngestionFailureReason(
+  summary: Pick<IngestionSummary, "preFiltered" | "llmExtracted" | "errors">,
+): string | null {
+  const authError = summary.errors.find((err) =>
+    FATAL_AUTH_ERROR_PATTERN.test(err.message),
+  );
+  if (authError) {
+    return `Authentication/API key failure on source ${authError.sourceId}: ${authError.message}`;
+  }
+
+  if (
+    summary.preFiltered > 0 &&
+    summary.llmExtracted === 0 &&
+    summary.errors.length > 0
+  ) {
+    return `All ${summary.preFiltered} pre-filtered listing(s) failed extraction (llmExtracted=0, errors=${summary.errors.length}).`;
+  }
+
+  return null;
+}
 
 function parsePositiveIntFlag(
   args: string[],
@@ -40,6 +67,12 @@ async function main(): Promise<void> {
     console.warn(
       `[worker:ingest] Completed with ${summary.errors.length} source/listing error(s).`,
     );
+  }
+
+  const fatalReason = getFatalIngestionFailureReason(summary);
+  if (fatalReason) {
+    console.error(`[worker:ingest] Marking run as failed: ${fatalReason}`);
+    process.exitCode = 1;
   }
 }
 

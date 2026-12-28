@@ -36,6 +36,7 @@ jobs:
           RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
 
       - name: Run active link verification
+        if: ${{ !cancelled() }}
         run: npx tsx scripts/worker-check-links.ts
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
