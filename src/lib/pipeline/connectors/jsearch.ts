@@ -43,7 +43,7 @@ interface JSearchJobItem {
 
 interface JSearchApiResponse {
   status?: string;
-  data?: JSearchJobItem[];
+  data?: JSearchJobItem[] | { jobs?: JSearchJobItem[] };
 }
 
 function buildJSearchLocation(item: JSearchJobItem): string | null {
@@ -88,7 +88,7 @@ export const jsearchConnector: SourceConnector = {
       throw new Error(`JSearch source "${source.name}" requires config.query`);
     }
 
-    const url = new URL("https://jsearch.p.rapidapi.com/search");
+    const url = new URL("https://jsearch.p.rapidapi.com/search-v2");
     url.searchParams.set("query", query);
     url.searchParams.set("page", "1");
 
@@ -117,7 +117,11 @@ export const jsearchConnector: SourceConnector = {
       },
     });
 
-    const jobsList = Array.isArray(payload.data) ? payload.data : [];
+    const jobsList = Array.isArray(payload.data)
+      ? payload.data
+      : Array.isArray(payload.data?.jobs)
+        ? payload.data.jobs
+        : [];
     const results: RawJobListing[] = [];
 
     for (const item of jobsList) {

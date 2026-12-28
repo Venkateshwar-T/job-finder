@@ -142,7 +142,7 @@ describe("jsearchConnector", () => {
     vi.stubEnv("RAPIDAPI_KEY", "test-rapid-key");
     const fetchSpy = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input));
-      expect(url.origin + url.pathname).toBe("https://jsearch.p.rapidapi.com/search");
+      expect(url.origin + url.pathname).toBe("https://jsearch.p.rapidapi.com/search-v2");
       expect(url.searchParams.get("query")).toBe("video editor");
       expect(url.searchParams.get("remote_jobs_only")).toBe("true");
       expect(url.searchParams.get("date_posted")).toBe("month");
@@ -156,7 +156,8 @@ describe("jsearchConnector", () => {
       return new Response(
         JSON.stringify({
           status: "OK",
-          data: [
+          data: {
+            jobs: [
             {
               job_id: "js-1",
               job_title: "Short-Form Video Editor",
@@ -188,7 +189,8 @@ describe("jsearchConnector", () => {
               job_posted_at_datetime_utc: "2026-12-26T10:00:00.000Z",
               job_description: "<p>Edit YouTube Shorts with CapCut &amp; Runway.</p>",
             },
-          ],
+            ],
+          },
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
