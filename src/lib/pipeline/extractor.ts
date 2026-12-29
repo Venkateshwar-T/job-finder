@@ -11,11 +11,14 @@ import type { ExtractedJobData, RawJobListing } from "./types";
 export { normalizeAiToolName } from "./ai-tools";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_FALLBACK_MODELS = ["gemini-3.1-flash-lite"] as const;
 export const MAX_DESCRIPTION_CHARS = 8_000;
 export const BATCH_MAX_DESCRIPTION_CHARS = 4_500;
 export const DEFAULT_EXTRACTION_BATCH_SIZE = 6;
-export const DEFAULT_MAX_RETRIES = 2;
-export const DEFAULT_RETRY_DELAY_MS = 500;
+export const DEFAULT_MAX_RETRIES = 3;
+export const DEFAULT_FALLBACK_MAX_RETRIES = 1;
+export const DEFAULT_RETRY_DELAY_MS = 2_000;
+export const MAX_RETRY_BACKOFF_MS = 15_000;
 
 export const ExtractedJobSchema = z.object({
   isRelevantCreativeRole: z.boolean(),
@@ -76,6 +79,7 @@ export interface ExtractJobDeps {
   maxRetries?: number;
   retryDelayMs?: number | ((retryAttempt: number) => number);
   apiKey?: string;
+  fallbackModels?: string[];
 }
 
 const GEMINI_JOB_RESPONSE_SCHEMA: Schema = {
@@ -233,6 +237,25 @@ const NON_TRANSIENT_HTTP_STATUSES = new Set([400, 401, 403, 404, 422]);
 
 export function getGeminiModelName(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function getGeminiModelChain(fallbackModelsOverride?: string[]): string[] {
+  const primary = getGeminiModelName();
+  const rawFallbacks =
+    fallbackModelsOverride !== undefined
+      ? fallbackModelsOverride
+      : process.env.GEMINI_FALLBACK_MODELS !== undefined
+        ? process.env.GEMINI_FALLBACK_MODELS.split(",")
+        : [...DEFAULT_GEMINI_FALLBACK_MODELS];
+
+  const chain: string[] = [primary];
+  for (const candidate of rawFallbacks) {
+    const trimmed = candidate.trim();
+    if (trimmed && !chain.includes(trimmed)) {
+      chain.push(trimmed);
+    }
+  }
+  return chain;
 }
 
 export function truncateDescription(
@@ -499,12 +522,72 @@ function computeRetryDelay(
   }
 
   if (retryDelayMs !== undefined) {
-    return retryDelayMs <= 0 ? 0 : retryDelayMs * 3 ** retryAttempt;
+    return retryDelayMs <= 0
+      ? 0
+      : Math.min(MAX_RETRY_BACKOFF_MS, retryDelayMs * 3 ** retryAttempt);
   }
 
-  const backoffMs = DEFAULT_RETRY_DELAY_MS * 3 ** retryAttempt;
+  const backoffMs = Math.min(
+    MAX_RETRY_BACKOFF_MS,
+    DEFAULT_RETRY_DELAY_MS * 3 ** retryAttempt,
+  );
   const serverDelayMs = parseServerRetryDelayMs(error) ?? 0;
   return Math.max(backoffMs, serverDelayMs);
+}
+
+async function callGeminiWithFallback(params: {
+  client: GeminiGenerateFn;
+  contents: string;
+  config: GenerateContentConfig;
+  deps?: ExtractJobDeps;
+  label: string;
+}): Promise<{ text?: string | null }> {
+  const { client, contents, config, deps, label } = params;
+  const models = getGeminiModelChain(deps?.fallbackModels);
+  const primaryMaxRetries = Math.max(0, deps?.maxRetries ?? DEFAULT_MAX_RETRIES);
+  let totalAttempts = 0;
+  let lastErrorMessage = "";
+
+  for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
+    const model = models[modelIndex];
+    const maxRetries =
+      modelIndex === 0
+        ? primaryMaxRetries
+        : Math.min(primaryMaxRetries, DEFAULT_FALLBACK_MAX_RETRIES);
+
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      totalAttempts += 1;
+      try {
+        return await client({ model, contents, config });
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        lastErrorMessage = errorMessage;
+        const transient = isTransientError(error);
+
+        if (!transient) {
+          throw new Error(
+            `${label} with non-retryable error: ${errorMessage}`,
+          );
+        }
+
+        if (attempt < maxRetries) {
+          const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs, error);
+          await sleep(delayMs);
+        }
+      }
+    }
+
+    if (modelIndex < models.length - 1) {
+      console.warn(
+        `[extractor] Model "${model}" exhausted transient retries for ${label}; falling back to "${models[modelIndex + 1]}".`,
+      );
+    }
+  }
+
+  throw new Error(
+    `${label} after ${totalAttempts} attempts: ${lastErrorMessage}`,
+  );
 }
 
 function sleep(ms: number): Promise<void> {
@@ -596,9 +679,6 @@ export async function extractJobWithGemini(
   deps?: ExtractJobDeps,
 ): Promise<ExtractedJobData> {
   const client = deps?.client ?? createDefaultGeminiClient(deps?.apiKey);
-  const maxRetries = Math.max(0, deps?.maxRetries ?? DEFAULT_MAX_RETRIES);
-  const maxAttempts = maxRetries + 1;
-  const model = getGeminiModelName();
   const contents = buildExtractionPrompt(listing);
   const config: GenerateContentConfig = {
     systemInstruction: SYSTEM_INSTRUCTION,
@@ -607,33 +687,13 @@ export async function extractJobWithGemini(
     responseSchema: GEMINI_JOB_RESPONSE_SCHEMA,
   };
 
-  let response: { text?: string | null } | undefined;
-
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    try {
-      response = await client({ model, contents, config });
-      break;
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      const transient = isTransientError(error);
-
-      if (!transient) {
-        throw new Error(
-          `Gemini extraction failed for job "${listing.title}" with non-retryable error: ${errorMessage}`,
-        );
-      }
-
-      if (attempt >= maxRetries) {
-        throw new Error(
-          `Gemini extraction failed after ${maxAttempts} attempts for job "${listing.title}": ${errorMessage}`,
-        );
-      }
-
-      const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs, error);
-      await sleep(delayMs);
-    }
-  }
+  const response = await callGeminiWithFallback({
+    client,
+    contents,
+    config,
+    deps,
+    label: `Gemini extraction failed for job "${listing.title}"`,
+  });
 
   return parseAndValidateGeminiResponse(response?.text, listing);
 }
@@ -711,9 +771,6 @@ export async function extractJobsBatchWithGemini(
   }
 
   const client = deps?.client ?? createDefaultGeminiClient(deps?.apiKey);
-  const maxRetries = Math.max(0, deps?.maxRetries ?? DEFAULT_MAX_RETRIES);
-  const maxAttempts = maxRetries + 1;
-  const model = getGeminiModelName();
   const contents = buildBatchExtractionPrompt(listings);
   const config: GenerateContentConfig = {
     systemInstruction: SYSTEM_INSTRUCTION,
@@ -722,33 +779,13 @@ export async function extractJobsBatchWithGemini(
     responseSchema: GEMINI_BATCH_JOB_RESPONSE_SCHEMA,
   };
 
-  let response: { text?: string | null } | undefined;
-
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    try {
-      response = await client({ model, contents, config });
-      break;
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      const transient = isTransientError(error);
-
-      if (!transient) {
-        throw new Error(
-          `Gemini batch extraction failed (${listings.length} jobs) with non-retryable error: ${errorMessage}`,
-        );
-      }
-
-      if (attempt >= maxRetries) {
-        throw new Error(
-          `Gemini batch extraction failed after ${maxAttempts} attempts (${listings.length} jobs): ${errorMessage}`,
-        );
-      }
-
-      const delayMs = computeRetryDelay(attempt, deps?.retryDelayMs, error);
-      await sleep(delayMs);
-    }
-  }
+  const response = await callGeminiWithFallback({
+    client,
+    contents,
+    config,
+    deps,
+    label: `Gemini batch extraction failed (${listings.length} jobs)`,
+  });
 
   try {
     return parseAndValidateBatchGeminiResponse(response?.text, listings);

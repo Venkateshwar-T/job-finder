@@ -2,10 +2,12 @@ import { Type, type Schema } from "@google/genai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RawJobListing } from "../types";
 import {
+  DEFAULT_GEMINI_FALLBACK_MODELS,
   DEFAULT_GEMINI_MODEL,
   ExtractedJobSchema,
   extractJobWithGemini,
   extractJobsBatchWithGemini,
+  getGeminiModelChain,
   getGeminiModelName,
   type GeminiGenerateFn,
 } from "../extractor";
@@ -64,15 +66,22 @@ describe("getGeminiModelName", () => {
     }
   });
 
-  it("defaults to gemini-3.5-flash-lite when GEMINI_MODEL is unset", () => {
+  it("defaults to gemini-3.5-flash-lite with gemini-3.1-flash-lite fallback", () => {
     delete process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_FALLBACK_MODELS;
     expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
+    expect(DEFAULT_GEMINI_FALLBACK_MODELS).toEqual(["gemini-3.1-flash-lite"]);
     expect(getGeminiModelName()).toBe("gemini-3.5-flash-lite");
+    expect(getGeminiModelChain()).toEqual([
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ]);
   });
 
   it("respects GEMINI_MODEL environment override", () => {
-    process.env.GEMINI_MODEL = "gemini-2.5-flash";
-    expect(getGeminiModelName()).toBe("gemini-2.5-flash");
+    process.env.GEMINI_MODEL = "gemini-3.1-flash-lite";
+    expect(getGeminiModelName()).toBe("gemini-3.1-flash-lite");
+    expect(getGeminiModelChain()).toEqual(["gemini-3.1-flash-lite"]);
   });
 });
 
@@ -190,10 +199,37 @@ describe("extractJobWithGemini", () => {
         client: mockClient,
         maxRetries: 2,
         retryDelayMs: 0,
+        fallbackModels: [],
       }),
     ).rejects.toThrow(/after 3 attempts.*503/i);
 
     expect(mockClient).toHaveBeenCalledTimes(3);
+  });
+
+  it("falls back to gemini-3.1-flash-lite when primary model exhausts transient 503 retries", async () => {
+    const calledModels: string[] = [];
+    const mockClient = vi.fn<GeminiGenerateFn>(async (params) => {
+      calledModels.push(params.model);
+      if (params.model === DEFAULT_GEMINI_MODEL) {
+        throw Object.assign(new Error("HTTP 503 Service Unavailable"), {
+          status: 503,
+        });
+      }
+      return { text: JSON.stringify(makeValidPayload()) };
+    });
+
+    const result = await extractJobWithGemini(makeListing(), {
+      client: mockClient,
+      maxRetries: 1,
+      retryDelayMs: 0,
+    });
+
+    expect(calledModels).toEqual([
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ]);
+    expect(result.companyName).toBe("Studio Frame");
   });
 
   it("does not retry non-transient 400/401/403 errors", async () => {
@@ -218,7 +254,7 @@ describe("extractJobWithGemini", () => {
     }
   });
 
-  it("applies exponential backoff (500ms, 1500ms) by default across retries", async () => {
+  it("applies exponential backoff (2000ms, 6000ms) by default across retries", async () => {
     vi.useFakeTimers();
     try {
       const delays: number[] = [];
@@ -239,10 +275,11 @@ describe("extractJobWithGemini", () => {
       const promise = extractJobWithGemini(makeListing(), {
         client: mockClient,
         maxRetries: 2,
+        fallbackModels: [],
       });
 
-      await vi.advanceTimersByTimeAsync(500);
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(6000);
       const result = await promise;
 
       for (const call of setTimeoutSpy.mock.calls) {
@@ -252,7 +289,7 @@ describe("extractJobWithGemini", () => {
       }
 
       expect(mockClient).toHaveBeenCalledTimes(3);
-      expect(delays).toEqual([500, 1500]);
+      expect(delays).toEqual([2000, 6000]);
       expect(result.relevanceScore).toBe(92);
     } finally {
       vi.useRealTimers();
